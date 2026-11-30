@@ -3108,7 +3108,6 @@ const SIDE_GROUPS = [
     { id: 'ter_cargar', ic: '📋', t: 'Cargar / contar stock', sec: 'ter_stock', edit: true, run: () => window.cirCargarStock && window.cirCargarStock('terminacion'), noMark: true },
   ] },
   { id: 'mold', ic: '🧱', nombre: 'Moldeo', items: [
-    { id: 'ter_mold', ic: '🏭', t: 'Moldeo / Fusión en curso', sec: 'kanban_moldeo', run: () => window.cirOpen('mold') },
     { id: 'ter_mdia', ic: '🧱', t: 'Moldeo por día', sec: 'moldeo_dia', run: () => window.pfMoldeoOpen && window.pfMoldeoOpen() },
   ] },
   { id: 'fus', ic: '🔥', nombre: 'Fusión', items: [
