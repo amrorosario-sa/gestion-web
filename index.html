@@ -7726,19 +7726,25 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     { id: 'n', label: 'Cantidad', value: 1, max: 99999 }], 'Entregar',
     v => rpc('mec_mover', { p_codigo: v.c, p_desde: v.o, p_hasta: 'mecanizado', p_cant: v.n, p_motivo: 'entrega suelta a Mecanizado' }));
   A.armarLibre = (rid) => {
-    const rs = C.recetas.map(r => ({ r, max: Math.min(libre(r.macho), libre(r.hembra)) })).filter(x => x.max > 0);
+    const rs = C.recetas.map(r => { const lib = Math.floor(Math.min(libre(r.macho), libre(r.hembra))), max = Math.floor(Math.min(stock(r.macho, 'mecanizado'), stock(r.hembra, 'mecanizado'))); return { r, lib, max, res: Math.max(0, max - lib) }; }).filter(x => x.max > 0);
     if (!C.recetas.length) { alert('Primero hay que cargar una receta (macho + hembra → aro armado) en Planificación.'); return; }
-    if (!rs.length) { alert('No hay machos y hembras sueltos para armar. Terminación tiene que entregarlos primero (Entrega suelta).'); return; }
+    if (!rs.length) { alert('No hay machos y hembras en Mecanizado para armar. Terminación tiene que entregarlos primero (Entrega suelta).'); return; }
     const first = (rid && rs.find(x => x.r.id === rid)) || rs[0], peds = pedidoOpts(first.r.salida);
-    ask('Armar aros fuera de plan', 'Mecanizado hizo algo que no estaba planificado. Consume 1 macho + 1 hembra sueltos por aro (no toca lo reservado para un plan).', [
-      { type: 'select', id: 'r', label: 'Aro armado', options: rs.map(x => [x.r.id, `${recNom(x.r)} (se pueden armar hasta ${x.max})`]), value: first.r.id },
-      { id: 'n', label: 'Aros armados', value: first.max, max: 99999 },
+    ask('Armar aros fuera de plan', 'Mecanizado hizo algo que no estaba planificado. Consume 1 macho + 1 hembra por aro: usa primero los sueltos y, si no alcanzan, toma de lo reservado para planes (empezando por el plan de fecha más lejana). Esos planes vuelven a pedirle a Terminación lo que les falte.', [
+      { type: 'select', id: 'r', label: 'Aro armado', options: rs.map(x => [x.r.id, `${recNom(x.r)} (se pueden armar hasta ${x.max}${x.res ? ': ' + x.lib + ' con sueltos + ' + x.res + ' con reservados' : ''})`]), value: first.r.id },
+      { id: 'n', label: 'Aros armados', value: first.lib || first.max, max: 99999 },
       { type: 'select', id: 'd', label: '¿A dónde sale?', options: [['kanban', '🏬 Estantería kanban']].concat(peds.length ? [['pedido', '📦 Directo al pedido más próximo de ese aro']] : []), value: 'kanban' },
       { type: 'date', id: 'f', label: 'Fecha en que se armó (hoy por defecto; cambiala si fue otro día)', value: TODAY() }], 'Registrar',
-      async v => { const x = rs.find(z => z.r.id === v.r); if (!x) throw new Error('Receta inválida.'); if (v.n > x.max) throw new Error('Solo hay piezas sueltas para ' + x.max + ' aros de ese tipo.');
+      async v => { const x = rs.find(z => z.r.id === v.r); if (!x) throw new Error('Receta inválida.'); if (v.n > x.max) throw new Error('Solo hay piezas en Mecanizado para ' + x.max + ' aros de ese tipo.');
         let row = null;
         if (v.d === 'pedido') { const ps = pedidosAbiertos(x.r.salida); if (!ps.length) throw new Error('No hay pedidos pendientes de ese aro; mandalo a la estantería kanban.'); row = ps[0]; if (v.n > remainingPend(row)) throw new Error('El pedido más próximo (' + row.comprobante + ') necesita ' + remainingPend(row) + ' aros.'); }
-        await rpc('mec_armar_libre', { p_receta: v.r, p_cant: v.n, p_destino: v.d, p_pedido: row ? row.comprobante : null, p_fecha: v.f });
+        if (v.n > x.lib) {
+          if (!confirm('Para armar ' + v.n + ' aros se van a usar ' + (v.n - x.lib) + ' juego(s) de piezas que están RESERVADAS para planes. Esos planes van a volver a pedirle a Terminación lo que les falte. ¿Seguir?')) throw new Error('Cancelado: no se registró nada.');
+          let res;
+          try { res = await rpc('mec_armar_libre_reserva', { p_receta: v.r, p_cant: v.n, p_destino: v.d, p_pedido: row ? row.comprobante : null, p_fecha: v.f }); }
+          catch (e) { if (e && (e.code === '42883' || e.code === 'PGRST202' || /mec_armar_libre_reserva/i.test(e.message || ''))) throw new Error('Falta correr el SQL 055 en Supabase.'); throw e; }
+          try { const d = (res && res.data) || res || {}, ps = {}; (d.macho || []).concat(d.hembra || []).forEach(z => { ps[z.plan] = 1; }); const l = Object.keys(ps); if (l.length && typeof showToast === 'function') showToast('Se tomaron piezas reservadas de ' + (l.length === 1 ? 'el plan #' : 'los planes #') + l.join(', #') + ': vuelven a pedirse a Terminación.', 'info'); } catch (e) { /* aviso opcional */ }
+        } else await rpc('mec_armar_libre', { p_receta: v.r, p_cant: v.n, p_destino: v.d, p_pedido: row ? row.comprobante : null, p_fecha: v.f });
         if (row) { try { await marcarPreparado(row, v.n); } catch (e) { throw new Error('Se registró el armado pero no se pudo marcar el pedido como preparado. Avisale a quien administra el tablero.'); } } });
   };
   A.deshacerArmado = id => { const m = (C.armadosRecientes || []).find(x => x.id === id); if (!m) return;
@@ -8665,7 +8671,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
         : `<tr style="opacity:.8;"><td>${nameCell(c)}${sub}</td><td class="num">0${nota}</td><td><span class="code">reservado para un plan</span>${resv}</td></tr>`;
     }).join('');
     const hayLibres = codigos.some(c => libre(c) > 0);
-    const hayArmable = C.recetas.some(r => Math.min(libre(r.macho), libre(r.hembra)) > 0);
+    const hayArmable = C.recetas.some(r => Math.min(stock(r.macho, 'mecanizado'), stock(r.hembra, 'mecanizado')) >= 1);
     const buscador = filas ? `<div style="display:flex; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;"><input class="kq" style="margin-left:0" placeholder="Buscar…" oninput="cirBuscar(this,'tr:not(:first-child)','td.num b')"> <span class="code" data-cirq></span></div>` : '';
     const vacio = soloAros && nNoAros ? `<div class="empty">No hay aros en Mecanizado (sí hay ${nNoAros} pieza${nNoAros === 1 ? '' : 's'} que no ${nNoAros === 1 ? 'es' : 'son'} aro — destildá el filtro de abajo para ver${nNoAros === 1 ? 'la' : 'las'}).</div>` : '<div class="empty">No hay piezas en Mecanizado.</div>';
     return `<div class="panel"><div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><h2>🧰 Stock en Mecanizado</h2>${puedeOperar() ? btn('Armar aros fuera de plan…', 'cir_armarLibre()', hayArmable ? 'pri' : '') : ''}</div>
@@ -8791,7 +8797,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
         <div class="card-mid">⚙️ Machos acá: <b>${p.hold_macho}</b> &nbsp;·&nbsp; Hembras acá: <b>${p.hold_hembra}</b></div><div class="card-mid">${estado}</div>
         ${puedeOperar() ? `<div class="row-actions" style="margin-top:8px;">${btn('Armar' + (max ? ' ' + max : ''), `cir_armar(${p.id})`, 'pri', !max)}${btn('Rechazar piezas…', `cir_rechazarPlan(${p.id})`, '', !(p.hold_macho || p.hold_hembra))}${puedePlanificar() ? btn('Cerrar…', `cir_cerrarPlan(${p.id})`) : ''}</div>` : ''}</div>`; };
     const proxRows = prox.slice(0, 12).map(p => `<tr><td><b>${fmt(p.fecha)}</b></td><td>${esc(recNom(rec(p.receta)))}</td><td class="num"><b>${pendPlan(p)}</b></td></tr>`).join('');
-    const hayArmable = C.recetas.some(r => Math.min(libre(r.macho), libre(r.hembra)) > 0);
+    const hayArmable = C.recetas.some(r => Math.min(stock(r.macho, 'mecanizado'), stock(r.hembra, 'mecanizado')) >= 1);
     const acciones = (puedeOperar() || puedePlanificar()) ? `<div class="quick">${puedeOperar() ? btn('🧰 Armar aros fuera de plan…', 'cir_armarLibre()', hayArmable ? 'pri' : '') : ''}${puedePlanificar() ? btn('📋 Contar / ajustar stock', 'cir_ajustarMec()') : ''}${btn('🖨️ Plan Mecanizado', `cir_imprimirPlan('mec')`)}${btn('🖨️ Plan Terminación', `cir_imprimirPlan('term')`)}${btn('🖨️ Plan Mecanizado rev. 2', `cir_imprimirPlan('mecOT')`)}${btn('🖨️ Plan Terminación rev. 2', `cir_imprimirPlan('termOT')`)}</div>` : '';
     const alK = alertas('kanban'), rojos = alK.filter(x => nivel('kanban', x) === 'rojo').length, amar = alK.length - rojos;
     const sueltasN = Object.keys(C.stock.mecanizado || {}).filter(x => libre(x) > 0).length;
