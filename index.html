@@ -110,7 +110,7 @@
     body.has-side.side-pinned .side-scrim { display: none; }
     body.has-side.side-pinned .side-burger, body.has-side.side-pinned .side-fab { display: none !important; }
     body.has-side.side-pinned .app-root { margin-left: 244px; }
-    body.has-side.side-pinned #cir-root, body.has-side.side-pinned #ven-root, body.has-side.side-pinned #pf-root, body.has-side.side-pinned #fm-root { left: 244px !important; }
+    body.has-side.side-pinned #cir-root, body.has-side.side-pinned #ven-root, body.has-side.side-pinned #pf-root, body.has-side.side-pinned #fm-root, body.has-side.side-pinned #mg-root { left: 244px !important; }
   }
   .logout-link { background: transparent; border: 1px solid #475569; color: #94a3b8; font-size: 0.72rem; padding: 5px 10px; border-radius: 6px; cursor: pointer; margin-left: 10px; }
   .logout-link:hover { color: #fff; border-color: var(--accent); }
@@ -2808,7 +2808,7 @@ const SECCIONES_DEF = [
   ['cargar_moldeo', '📥 Cargar moldeo diario y composición de coladas (Fundición / Planeamiento)'],
   ['ventas', '💰 Ventas (montos: indicador de ventas)'],
   ['articulos', '📋 Artículos'],
-  ['fichas_moldeo', '📇 Fichas de moldeo (Artículos): ver área, partes, montantes y noyos de cada pieza'],
+  ['fichas_moldeo', '📇 Ficha de modelos (Artículos): ver área, partes, montantes y noyos de cada pieza'],
 ];
 // Agrupa SECCIONES_DEF para mostrarlas por lugar real en el tablero (antes era una sola
 // lista plana y mezclaba, por ejemplo, "Moldeo por día" bajo el nombre "Terminación" aunque
@@ -2922,7 +2922,7 @@ function aplicarAccesoPedidos() {
   document.body.classList.toggle('sin-pedidos', !!it);
   const navPedidos = document.getElementById('nav-pedidos');
   if (navPedidos) navPedidos.style.display = it ? 'none' : '';
-  if (it && !document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on') && window.sideGo) {
+  if (it && !document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on') && window.sideGo) {
     try { window.sideGo(it.id); } catch (e) { console.error('Pantalla de inicio:', e); }
   }
 }
@@ -3110,7 +3110,8 @@ const SIDE_GROUPS = [
   ] },
   { id: 'mold', ic: '🧱', nombre: 'Moldeo', items: [
     { id: 'ter_mdia', ic: '🧱', t: 'Moldeo por día', sec: 'moldeo_dia', run: () => window.pfMoldeoOpen && window.pfMoldeoOpen() },
-    { id: 'mold_fichas', ic: '📇', t: 'Fichas de moldeo (Artículos)', sec: 'fichas_moldeo', run: () => window.fmOpen && window.fmOpen() },
+    { id: 'mold_fichas', ic: '📇', t: 'Ficha de modelos (Artículos)', sec: 'fichas_moldeo', run: () => window.fmOpen && window.fmOpen() },
+    { id: 'mold_consumo', ic: '🧵', t: 'Consumo de manguitos', sec: 'moldeo_dia', run: () => window.mgOpen && window.mgOpen() },
   ] },
   { id: 'fus', ic: '🔥', nombre: 'Fusión', items: [
     { id: 'c_parte', ic: '✅', t: 'Listas para fundir y Terminación', sec: 'parte_fusion', run: () => window.pfOpen && window.pfOpen('seg') },
@@ -3124,7 +3125,7 @@ const SIDE_GROUPS = [
     { id: 'c_mold', ic: '🧱', t: 'Cargar moldeo y composición de coladas', sec: 'cargar_moldeo', run: () => window.pfCargarOpen && window.pfCargarOpen() },
     { id: 'c_conc', ic: '⚖️', t: 'Conciliar remitos', sec: 'conciliar_remitos', run: () => window.cirConciliar && window.cirConciliar(), noMark: true },
     { id: 'c_informe', ic: '📋', t: 'Cargar Informe diario de pedidos (Excel)', admin: true, run: () => informeAjElegirArchivo(), noMark: true },
-    { id: 'c_fichas', ic: '📇', t: 'Cargar fichas de moldeo (Artículos)', admin: true, run: () => window.fmCargarElegir && window.fmCargarElegir(), noMark: true },
+    { id: 'c_fichas', ic: '📇', t: 'Cargar ficha de modelos (Artículos)', admin: true, run: () => window.fmCargarElegir && window.fmCargarElegir(), noMark: true },
   ] },
   { id: 'desp', ic: '🧾', nombre: 'Despacho', items: [
     { id: 'hojas', ic: '📄', t: 'Hojas de pesada', sec: 'hojas_pesada', run: () => window.hojasOpen && window.hojasOpen(), noMark: true },
@@ -3178,7 +3179,7 @@ window.sideBuild = () => {
   sideApplyPin();
 };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('side-open')) sideToggle(false); });
-setInterval(() => document.body.classList.toggle('mod-open', !!document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on')), 400);   // pantallas a pantalla completa abiertas: botón flotante ☰ para abrir el menú
+setInterval(() => document.body.classList.toggle('mod-open', !!document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on')), 400);   // pantallas a pantalla completa abiertas: botón flotante ☰ para abrir el menú
 if (window.matchMedia) { try { window.matchMedia('(min-width: 901px)').addEventListener('change', sideApplyPin); } catch (e) { /* navegador viejo */ } }
 const PANTALLAS_APARTE = ['indicadores', 'rechazo', 'replanificar', 'sgadesap'];
 function irAPantalla(tipo) {
@@ -10536,7 +10537,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
 </script>
 
 <script>
-/* ---- Fichas de moldeo (v144): datos del export "Artículos" de SGA (SQL 057). Consulta para quien tenga el permiso; carga solo admin. ---- */
+/* ---- Ficha de modelos (v144): datos del export "Artículos" de SGA (SQL 057). Consulta para quien tenga el permiso; carga solo admin. ---- */
 (function () {
   const E = s => escHtml(s == null ? '' : String(s));
   const F = { rows: null, loading: false, err: null, q: '', filtro: 'todas', area: '', lim: 200, pend: null, msg: null, ultima: null, busy: false, prog: '' };
@@ -10611,7 +10612,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   function pintar() {
     const w = document.getElementById('fm-wrap'); if (!w) return;
     const foco = document.activeElement && document.activeElement.id === 'fm-q';
-    let h = '<div class="top"><h1>🧱 Fichas de moldeo</h1><div>' +
+    let h = '<div class="top"><h1>📇 Ficha de modelos</h1><div>' +
       (admin() ? '<button class="btn pri" onclick="fmCargarElegir()"' + (F.busy ? ' disabled' : '') + '>📥 Cargar archivo de Artículos</button> ' : '') +
       '<button class="btn" onclick="fmClose()">✕ Cerrar</button></div></div>';
     if (F.msg) h += '<div class="panel">' + F.msg + '</div>';
@@ -10622,7 +10623,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       const R = F.rows, cnt = f => R.filter(r => cumple(r, f)).length;
       h += '<div class="tiles">' +
         `<div class="tile"><b>${nf(R.length, 0)}</b><span>artículos</span></div>` +
-        `<div class="tile"><b class="ok">${nf(R.length - cnt('sin_ficha'), 0)}</b><span>con ficha de moldeo</span></div>` +
+        `<div class="tile"><b class="ok">${nf(R.length - cnt('sin_ficha'), 0)}</b><span>con ficha de modelo</span></div>` +
         `<div class="tile"><b class="${cnt('sin_ficha') ? 'warn' : ''}">${nf(cnt('sin_ficha'), 0)}</b><span>sin ficha cargada en SGA</span></div>` +
         `<div class="tile"><b>${nf(cnt('sin_area'), 0)}</b><span>sin área</span></div>` +
         `<div class="tile"><b>${nf(cnt('sin_partes'), 0)}</b><span>con ficha y partes en 0</span></div></div>`;
@@ -10724,13 +10725,159 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       }
       await supabaseClient.rpc('articulos_moldeo_registrar_carga', { p_archivo: p.nombre, p_filas: p.filas.length, p_nuevos: nuevos, p_modificados: modif });
       F.msg = '✅ Listo: ' + nf(p.filas.length, 0) + ' artículos leídos, <b>' + nf(nuevos, 0) + '</b> nuevos y <b>' + nf(modif, 0) + '</b> modificados.';
-      if (typeof showToast === 'function') showToast('Fichas de moldeo cargadas', 'success');
+      if (typeof showToast === 'function') showToast('Ficha de modelos cargada', 'success');
       F.pend = null; F.busy = false; await cargar(true);
     } catch (e) {
       F.busy = false;
       F.msg = '<span class="bad">' + E(esSql(e) ? SIN_SQL : ('No se pudo cargar: ' + ((e && e.message) || e))) + '</span>' + ((nuevos || modif) ? '<br>Ya se habían cargado ' + nf(nuevos + modif, 0) + ' artículos antes del error; podés volver a cargar el archivo.' : '');
       pintar();
     }
+  };
+})();
+</script>
+
+<script>
+/* ---- Consumo de manguitos (v145): lo moldeado (moldeo diario) x los montantes de la Ficha de modelos (SQL 057). Cantidad de montante = por pieza. ---- */
+(function () {
+  const E = s => escHtml(s == null ? '' : String(s));
+  const nf = (v, d) => (v == null || v === '') ? '' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: d == null ? 1 : d });
+  const hoy = () => (typeof diaLocalStr === 'function') ? diaLocalStr() : new Date().toISOString().slice(0, 10);
+  const sumDias = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const fmtDia = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+  const SIN_SQL = 'Falta correr el SQL 057 en Supabase (Ficha de modelos).';
+  const G = { desde: hoy().slice(0, 8) + '01', hasta: hoy(), rows: null, fichas: new Map(), loading: false, err: null, abierto: new Set(), orden: [] };
+
+  const CSS = `#mg-root{position:fixed;inset:0;background:#0f172a;color:#e2e8f0;z-index:60;overflow:auto;display:none;font-size:14px;line-height:1.45;--card:#1e293b;--line:#334155;--dim:#94a3b8;--acc:#f97316;--ok:#34d399;--warn:#fbbf24;--bad:#f87171}
+#mg-root.on{display:block}#mg-root *{box-sizing:border-box}
+#mg-root .wrap{max-width:1150px;margin:0 auto;padding:14px 16px 50px}
+#mg-root h1{font-size:1.15rem;margin:0}#mg-root h2{font-size:.95rem;margin:0 0 8px}
+#mg-root .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+#mg-root button,#mg-root input{font:inherit}
+#mg-root .btn{background:var(--card);border:1px solid var(--line);color:#e2e8f0;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:.85rem}
+#mg-root .btn.pri{background:var(--acc);color:#0f172a;border-color:var(--acc);font-weight:700}
+#mg-root .chip{background:var(--card);border:1px solid var(--line);color:#e2e8f0;padding:6px 11px;border-radius:999px;cursor:pointer;font-size:.8rem}
+#mg-root .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+#mg-root .bar label{font-size:.78rem;color:var(--dim)}
+#mg-root .bar input{background:#0f172a;color:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+#mg-root .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+#mg-root .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px}
+#mg-root .tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#mg-root .tile b{display:block;font-size:1.3rem}#mg-root .tile span{font-size:.74rem;color:var(--dim)}
+#mg-root .tw{overflow-x:auto}
+#mg-root table{border-collapse:collapse;width:100%;font-size:.82rem}
+#mg-root th{text-align:left;font-size:.7rem;color:var(--dim);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+#mg-root td{padding:6px 8px;border-bottom:1px solid #243247;vertical-align:top}
+#mg-root td.n,#mg-root th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#mg-root tr.cl{cursor:pointer}#mg-root tr.cl:hover td{background:#243247}
+#mg-root tr.sub td{background:#162033;font-size:.78rem}
+#mg-root .dim{color:var(--dim)}#mg-root .bad{color:var(--bad)}#mg-root .warn{color:var(--warn)}
+@media (max-width:640px){#mg-root .wrap{padding:10px 10px 40px}}`;
+
+  function ensureDom() {
+    if (document.getElementById('mg-root')) return;
+    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    const r = document.createElement('div'); r.id = 'mg-root'; r.innerHTML = '<div class="wrap" id="mg-wrap"></div>'; document.body.appendChild(r);
+  }
+  const puede = () => typeof puedeVer === 'function' && puedeVer('moldeo_dia');
+
+  async function cargar() {
+    if (G.loading) return;
+    G.loading = true; G.err = null; pintar();
+    try {
+      const rows = [];
+      for (let d = 0; ; d += 1000) {
+        const { data, error } = await supabaseClient.from('moldeo_diario').select('dia,colada,codigo,descripcion,cant,linea_prod').gte('dia', G.desde).lte('dia', G.hasta).order('dia').range(d, d + 999);
+        if (error) throw error;
+        rows.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      const falta = [...new Set(rows.map(r => r.codigo))].filter(c => !G.fichas.has(c));
+      for (let i = 0; i < falta.length; i += 150) {
+        const { data, error } = await supabaseClient.from('articulos_moldeo')
+          .select('codigo,detalle,ficha_cargada,montante1,canti_montante1,montante2,canti_montante2,montante3,canti_montante3,montante4,canti_montante4').in('codigo', falta.slice(i, i + 150));
+        if (error) throw error;
+        (data || []).forEach(f => G.fichas.set(f.codigo, f));
+      }
+      G.rows = rows;
+    } catch (e) {
+      const m = (e && e.message) || String(e);
+      G.err = /articulos_moldeo|schema cache|does not exist|Could not find/i.test(m) ? SIN_SQL : ('No se pudo leer: ' + m);
+      G.rows = null;
+    }
+    G.loading = false; pintar();
+  }
+
+  // consumo = piezas moldeadas x cantidad de montante (la cantidad de la ficha es por pieza)
+  function calcular() {
+    const tot = new Map(), sin = new Map(); let piezas = 0, piezasSin = 0;
+    G.rows.forEach(r => {
+      const f = G.fichas.get(r.codigo), cant = Number(r.cant) || 0; piezas += cant; let tuvo = false;
+      if (f) for (let i = 1; i <= 4; i++) {
+        const nm = f['montante' + i], q = Number(f['canti_montante' + i]) || 0;
+        if (!nm || q <= 0) continue;
+        tuvo = true;
+        const t = tot.get(nm) || { nombre: nm, u: 0, dias: {}, piezas: new Map() };
+        const u = cant * q; t.u += u; t.dias[r.dia] = (t.dias[r.dia] || 0) + u;
+        const p = t.piezas.get(r.codigo) || { codigo: r.codigo, detalle: r.descripcion || f.detalle, cant: 0, u: 0 };
+        p.cant += cant; p.u += u; t.piezas.set(r.codigo, p); tot.set(nm, t);
+      }
+      if (!tuvo) { piezasSin += cant; const s = sin.get(r.codigo) || { codigo: r.codigo, detalle: r.descripcion || (f && f.detalle) || '', cant: 0, motivo: f ? 'La ficha no tiene montantes cargados' : 'No está en la Ficha de modelos' }; s.cant += cant; sin.set(r.codigo, s); }
+    });
+    const lista = [...tot.values()].sort((a, b) => b.u - a.u);
+    return { lista, sin: [...sin.values()].sort((a, b) => b.cant - a.cant), piezas, piezasSin, unidades: lista.reduce((a, t) => a + t.u, 0) };
+  }
+
+  function pintar() {
+    const w = document.getElementById('mg-wrap'); if (!w) return;
+    let h = '<div class="top"><h1>🧵 Consumo de manguitos</h1><div>' +
+      '<button class="btn" onclick="mgCsv()"' + (G.rows ? '' : ' disabled') + '>⬇️ Descargar CSV</button> <button class="btn" onclick="mgClose()">✕ Cerrar</button></div></div>' +
+      '<div class="dim" style="font-size:.78rem;margin-bottom:10px">Lo moldeado según el Moldeo por día × los montantes de la Ficha de modelos de cada pieza (cantidad de montante por pieza). Es el consumo teórico, no cuenta lo que se rompió o se reusó.</div>' +
+      '<div class="bar"><button class="chip" onclick="mgRango(0)">Hoy</button><button class="chip" onclick="mgRango(6)">7 días</button><button class="chip" onclick="mgRango(29)">30 días</button><button class="chip" onclick="mgRango(-1)">Este mes</button>' +
+      '<label>Desde <input type="date" id="mg-d" value="' + G.desde + '" max="' + hoy() + '" onchange="mgFechas()"></label><label>Hasta <input type="date" id="mg-h" value="' + G.hasta + '" max="' + hoy() + '" onchange="mgFechas()"></label></div>';
+    if (G.err) h += '<div class="panel bad">' + E(G.err) + '</div>';
+    else if (G.loading && !G.rows) h += '<div class="dim" style="padding:14px">Calculando…</div>';
+    else if (G.rows) {
+      if (!G.rows.length) h += '<div class="panel dim">No hay moldeo cargado entre esas fechas.</div>';
+      else {
+        const c = calcular(); G.orden = c.lista;
+        const dias = [...new Set(G.rows.map(r => r.dia))].sort();
+        h += '<div class="tiles">' +
+          `<div class="tile"><b>${nf(c.piezas, 0)}</b><span>piezas moldeadas (${dias.length} día${dias.length === 1 ? '' : 's'} con moldeo)</span></div>` +
+          `<div class="tile"><b>${nf(c.unidades, 0)}</b><span>manguitos consumidos en total</span></div>` +
+          `<div class="tile"><b>${c.lista.length}</b><span>tipos de manguito</span></div>` +
+          `<div class="tile"><b class="${c.piezasSin ? 'warn' : ''}">${nf(c.piezasSin, 0)}</b><span>piezas moldeadas sin montantes en la ficha</span></div></div>`;
+        h += '<div class="panel"><h2>Por tipo de manguito</h2><div class="tw"><table><tr><th>Manguito</th><th class="n">Consumo (u.)</th><th class="n">Piezas distintas</th><th class="n">%</th></tr>' +
+          c.lista.map((t, i) => `<tr class="cl" onclick="mgTog(${i})"><td>${G.abierto.has(t.nombre) ? '▾' : '▸'} <b>${E(t.nombre)}</b></td><td class="n">${nf(t.u)}</td><td class="n">${t.piezas.size}</td><td class="n">${c.unidades ? nf(t.u / c.unidades * 100, 1) : ''}</td></tr>` +
+            (G.abierto.has(t.nombre) ? '<tr class="sub"><td colspan="4"><table><tr><th>Código</th><th>Pieza</th><th class="n">Moldeadas</th><th class="n">Manguitos</th></tr>' +
+              [...t.piezas.values()].sort((a, b) => b.u - a.u).map(p => `<tr><td class="dim">${E(p.codigo)}</td><td>${E(p.detalle)}</td><td class="n">${nf(p.cant, 0)}</td><td class="n">${nf(p.u)}</td></tr>`).join('') + '</table></td></tr>' : '')).join('') +
+          '</table></div></div>';
+        h += '<div class="panel"><h2>Por día</h2><div class="tw"><table><tr><th>Día</th>' + c.lista.map(t => '<th class="n">' + E(t.nombre.replace(/^MANGUITO\s*/i, '')) + '</th>').join('') + '<th class="n">Total</th></tr>' +
+          dias.map(d => '<tr><td>' + fmtDia(d) + '</td>' + c.lista.map(t => '<td class="n">' + (t.dias[d] ? nf(t.dias[d]) : '<span class="dim">·</span>') + '</td>').join('') + '<td class="n"><b>' + nf(c.lista.reduce((a, t) => a + (t.dias[d] || 0), 0)) + '</b></td></tr>').join('') + '</table></div></div>';
+        if (c.sin.length) h += '<div class="panel"><h2 class="warn">Moldeado sin montantes en la ficha (' + c.sin.length + ' piezas)</h2><div class="dim" style="font-size:.78rem;margin-bottom:6px">Su consumo no está contado. Cargá los montantes en SGA y volvé a subir el archivo de Artículos.</div><div class="tw"><table><tr><th>Código</th><th>Pieza</th><th class="n">Moldeadas</th><th>Motivo</th></tr>' +
+          c.sin.slice(0, 40).map(s => `<tr><td class="dim">${E(s.codigo)}</td><td>${E(s.detalle)}</td><td class="n">${nf(s.cant, 0)}</td><td class="dim">${E(s.motivo)}</td></tr>`).join('') + '</table></div></div>';
+      }
+    }
+    w.innerHTML = h;
+  }
+
+  window.mgOpen = () => { if (!puede()) return; ensureDom(); document.getElementById('mg-root').classList.add('on'); pintar(); cargar(); };
+  window.mgClose = () => { const r = document.getElementById('mg-root'); if (r) r.classList.remove('on'); if (window.sideMarcar) window.sideMarcar(null); };
+  window.mgRango = n => { G.hasta = hoy(); G.desde = n < 0 ? hoy().slice(0, 8) + '01' : sumDias(hoy(), -n); cargar(); };
+  window.mgFechas = () => {
+    const d = document.getElementById('mg-d').value, h = document.getElementById('mg-h').value;
+    if (!d || !h) return; if (d > h) { if (typeof showToast === 'function') showToast('La fecha "Desde" no puede ser posterior a "Hasta"', 'error'); return; }
+    G.desde = d; G.hasta = h; cargar();
+  };
+  window.mgTog = i => { const t = G.orden[i]; if (!t) return; if (G.abierto.has(t.nombre)) G.abierto.delete(t.nombre); else G.abierto.add(t.nombre); pintar(); };
+  window.mgCsv = () => {
+    if (!G.rows || !G.rows.length) return;
+    const c = calcular(), dias = [...new Set(G.rows.map(r => r.dia))].sort();
+    const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+    const filas = [['Dia', ...c.lista.map(t => t.nombre), 'Total'].map(q).join(';')];
+    dias.forEach(d => filas.push([d, ...c.lista.map(t => String(Math.round((t.dias[d] || 0) * 100) / 100).replace('.', ',')), String(Math.round(c.lista.reduce((a, t) => a + (t.dias[d] || 0), 0) * 100) / 100).replace('.', ',')].map(q).join(';')));
+    filas.push(['TOTAL', ...c.lista.map(t => String(Math.round(t.u * 100) / 100).replace('.', ',')), String(Math.round(c.unidades * 100) / 100).replace('.', ',')].map(q).join(';'));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + filas.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'consumo_manguitos_' + G.desde + '_a_' + G.hasta + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   };
 })();
 </script>
