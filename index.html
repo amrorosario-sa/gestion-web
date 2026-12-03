@@ -10745,7 +10745,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   const sumDias = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   const fmtDia = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
   const SIN_SQL = 'Falta correr el SQL 057 en Supabase (Ficha de modelos).';
-  const G = { desde: hoy().slice(0, 8) + '01', hasta: hoy(), rows: null, fichas: new Map(), loading: false, err: null, abierto: new Set(), orden: [] };
+  const G = { desde: hoy().slice(0, 8) + '01', hasta: hoy(), rows: null, fichas: new Map(), loading: false, err: null, abierto: new Set(), orden: [], vDia: false, vSin: false };
 
   const CSS = `#mg-root{position:fixed;inset:0;background:#0f172a;color:#e2e8f0;z-index:60;overflow:auto;display:none;font-size:14px;line-height:1.45;--card:#1e293b;--line:#334155;--dim:#94a3b8;--acc:#f97316;--ok:#34d399;--warn:#fbbf24;--bad:#f87171}
 #mg-root.on{display:block}#mg-root *{box-sizing:border-box}
@@ -10770,6 +10770,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
 #mg-root td.n,#mg-root th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 #mg-root tr.cl{cursor:pointer}#mg-root tr.cl:hover td{background:#243247}
 #mg-root tr.sub td{background:#162033;font-size:.78rem}
+#mg-root summary{cursor:pointer;font-size:.95rem}
 #mg-root .dim{color:var(--dim)}#mg-root .bad{color:var(--bad)}#mg-root .warn{color:var(--warn)}
 @media (max-width:640px){#mg-root .wrap{padding:10px 10px 40px}}`;
 
@@ -10851,10 +10852,10 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
             (G.abierto.has(t.nombre) ? '<tr class="sub"><td colspan="4"><table><tr><th>Código</th><th>Pieza</th><th class="n">Moldeadas</th><th class="n">Manguitos</th></tr>' +
               [...t.piezas.values()].sort((a, b) => b.u - a.u).map(p => `<tr><td class="dim">${E(p.codigo)}</td><td>${E(p.detalle)}</td><td class="n">${nf(p.cant, 0)}</td><td class="n">${nf(p.u)}</td></tr>`).join('') + '</table></td></tr>' : '')).join('') +
           '</table></div></div>';
-        h += '<div class="panel"><h2>Por día</h2><div class="tw"><table><tr><th>Día</th>' + c.lista.map(t => '<th class="n">' + E(t.nombre.replace(/^MANGUITO\s*/i, '')) + '</th>').join('') + '<th class="n">Total</th></tr>' +
-          dias.map(d => '<tr><td>' + fmtDia(d) + '</td>' + c.lista.map(t => '<td class="n">' + (t.dias[d] ? nf(t.dias[d]) : '<span class="dim">·</span>') + '</td>').join('') + '<td class="n"><b>' + nf(c.lista.reduce((a, t) => a + (t.dias[d] || 0), 0)) + '</b></td></tr>').join('') + '</table></div></div>';
-        if (c.sin.length) h += '<div class="panel"><h2 class="warn">Moldeado sin montantes en la ficha (' + c.sin.length + ' piezas)</h2><div class="dim" style="font-size:.78rem;margin-bottom:6px">Su consumo no está contado. Cargá los montantes en SGA y volvé a subir el archivo de Artículos.</div><div class="tw"><table><tr><th>Código</th><th>Pieza</th><th class="n">Moldeadas</th><th>Motivo</th></tr>' +
-          c.sin.slice(0, 40).map(s => `<tr><td class="dim">${E(s.codigo)}</td><td>${E(s.detalle)}</td><td class="n">${nf(s.cant, 0)}</td><td class="dim">${E(s.motivo)}</td></tr>`).join('') + '</table></div></div>';
+        h += '<details class="panel" data-v="dia"' + (G.vDia ? ' open' : '') + ' ontoggle="mgVer(this)"><summary><b>Por día</b> <span class="dim">· manguitos de cada tipo, día por día</span></summary><div class="tw" style="margin-top:8px"><table><tr><th>Día</th>' + c.lista.map(t => '<th class="n">' + E(t.nombre.replace(/^MANGUITO\s*/i, '')) + '</th>').join('') + '<th class="n">Total</th></tr>' +
+          dias.map(d => '<tr><td>' + fmtDia(d) + '</td>' + c.lista.map(t => '<td class="n">' + (t.dias[d] ? nf(t.dias[d]) : '<span class="dim">·</span>') + '</td>').join('') + '<td class="n"><b>' + nf(c.lista.reduce((a, t) => a + (t.dias[d] || 0), 0)) + '</b></td></tr>').join('') + '</table></div></details>';
+        if (c.sin.length) h += '<details class="panel" data-v="sin"' + (G.vSin ? ' open' : '') + ' ontoggle="mgVer(this)"><summary class="warn"><b>Moldeado sin montantes en la ficha (' + c.sin.length + ' piezas)</b></summary><div class="dim" style="font-size:.78rem;margin:8px 0 6px">Su consumo no está contado. Cargá los montantes en SGA y volvé a subir el archivo de Artículos.</div><div class="tw"><table><tr><th>Código</th><th>Pieza</th><th class="n">Moldeadas</th><th>Motivo</th></tr>' +
+          c.sin.slice(0, 40).map(s => `<tr><td class="dim">${E(s.codigo)}</td><td>${E(s.detalle)}</td><td class="n">${nf(s.cant, 0)}</td><td class="dim">${E(s.motivo)}</td></tr>`).join('') + '</table></div></details>';
       }
     }
     w.innerHTML = h;
@@ -10868,6 +10869,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     if (!d || !h) return; if (d > h) { if (typeof showToast === 'function') showToast('La fecha "Desde" no puede ser posterior a "Hasta"', 'error'); return; }
     G.desde = d; G.hasta = h; cargar();
   };
+  window.mgVer = el => { if (el.dataset.v === 'dia') G.vDia = el.open; else G.vSin = el.open; };
   window.mgTog = i => { const t = G.orden[i]; if (!t) return; if (G.abierto.has(t.nombre)) G.abierto.delete(t.nombre); else G.abierto.add(t.nombre); pintar(); };
   window.mgCsv = () => {
     if (!G.rows || !G.rows.length) return;
