@@ -110,7 +110,7 @@
     body.has-side.side-pinned .side-scrim { display: none; }
     body.has-side.side-pinned .side-burger, body.has-side.side-pinned .side-fab { display: none !important; }
     body.has-side.side-pinned .app-root { margin-left: 244px; }
-    body.has-side.side-pinned #cir-root, body.has-side.side-pinned #ven-root, body.has-side.side-pinned #pf-root { left: 244px !important; }
+    body.has-side.side-pinned #cir-root, body.has-side.side-pinned #ven-root, body.has-side.side-pinned #pf-root, body.has-side.side-pinned #fm-root { left: 244px !important; }
   }
   .logout-link { background: transparent; border: 1px solid #475569; color: #94a3b8; font-size: 0.72rem; padding: 5px 10px; border-radius: 6px; cursor: pointer; margin-left: 10px; }
   .logout-link:hover { color: #fff; border-color: var(--accent); }
@@ -2808,6 +2808,7 @@ const SECCIONES_DEF = [
   ['cargar_moldeo', '📥 Cargar moldeo diario y composición de coladas (Fundición / Planeamiento)'],
   ['ventas', '💰 Ventas (montos: indicador de ventas)'],
   ['articulos', '📋 Artículos'],
+  ['fichas_moldeo', '📇 Fichas de moldeo (Artículos): ver área, partes, montantes y noyos de cada pieza'],
 ];
 // Agrupa SECCIONES_DEF para mostrarlas por lugar real en el tablero (antes era una sola
 // lista plana y mezclaba, por ejemplo, "Moldeo por día" bajo el nombre "Terminación" aunque
@@ -2816,7 +2817,7 @@ const SECCIONES_DEF = [
 const SECCIONES_GRUPOS = [
   { g: '📋 Pantalla principal de Pedidos (por etapa, datos de SGA)', items: ['moldeo', 'listas', 'preparado', 'proceso', 'repuestos', 'vencidas', 'prioridades', 'stock', 'despachado', 'armar_hoja', 'indicadores', 'rechazo', 'replanificar'] },
   { g: '🔥 Fusión', items: ['parte_fusion'] },
-  { g: '🧱 Moldeo', items: ['kanban_moldeo', 'moldeo_dia', 'plan_moldeo'] },
+  { g: '🧱 Moldeo', items: ['kanban_moldeo', 'moldeo_dia', 'fichas_moldeo', 'plan_moldeo'] },
   { g: '🔧 Terminación', items: ['prog_terminacion', 'ter_stock', 'kan_z', 'ter_e1'] },
   { g: '🔩 Mecanizado', items: ['circuito', 'prog_mecanizado', 'mec_stock', 'kan_mec'] },
   { g: '📦 Kanban y Stock', items: ['kan_aros'] },
@@ -2921,7 +2922,7 @@ function aplicarAccesoPedidos() {
   document.body.classList.toggle('sin-pedidos', !!it);
   const navPedidos = document.getElementById('nav-pedidos');
   if (navPedidos) navPedidos.style.display = it ? 'none' : '';
-  if (it && !document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on') && window.sideGo) {
+  if (it && !document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on') && window.sideGo) {
     try { window.sideGo(it.id); } catch (e) { console.error('Pantalla de inicio:', e); }
   }
 }
@@ -3109,6 +3110,7 @@ const SIDE_GROUPS = [
   ] },
   { id: 'mold', ic: '🧱', nombre: 'Moldeo', items: [
     { id: 'ter_mdia', ic: '🧱', t: 'Moldeo por día', sec: 'moldeo_dia', run: () => window.pfMoldeoOpen && window.pfMoldeoOpen() },
+    { id: 'mold_fichas', ic: '📇', t: 'Fichas de moldeo (Artículos)', sec: 'fichas_moldeo', run: () => window.fmOpen && window.fmOpen() },
   ] },
   { id: 'fus', ic: '🔥', nombre: 'Fusión', items: [
     { id: 'c_parte', ic: '✅', t: 'Listas para fundir y Terminación', sec: 'parte_fusion', run: () => window.pfOpen && window.pfOpen('seg') },
@@ -3122,6 +3124,7 @@ const SIDE_GROUPS = [
     { id: 'c_mold', ic: '🧱', t: 'Cargar moldeo y composición de coladas', sec: 'cargar_moldeo', run: () => window.pfCargarOpen && window.pfCargarOpen() },
     { id: 'c_conc', ic: '⚖️', t: 'Conciliar remitos', sec: 'conciliar_remitos', run: () => window.cirConciliar && window.cirConciliar(), noMark: true },
     { id: 'c_informe', ic: '📋', t: 'Cargar Informe diario de pedidos (Excel)', admin: true, run: () => informeAjElegirArchivo(), noMark: true },
+    { id: 'c_fichas', ic: '📇', t: 'Cargar fichas de moldeo (Artículos)', admin: true, run: () => window.fmCargarElegir && window.fmCargarElegir(), noMark: true },
   ] },
   { id: 'desp', ic: '🧾', nombre: 'Despacho', items: [
     { id: 'hojas', ic: '📄', t: 'Hojas de pesada', sec: 'hojas_pesada', run: () => window.hojasOpen && window.hojasOpen(), noMark: true },
@@ -3175,7 +3178,7 @@ window.sideBuild = () => {
   sideApplyPin();
 };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('side-open')) sideToggle(false); });
-setInterval(() => document.body.classList.toggle('mod-open', !!document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on')), 400);   // pantallas a pantalla completa abiertas: botón flotante ☰ para abrir el menú
+setInterval(() => document.body.classList.toggle('mod-open', !!document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on')), 400);   // pantallas a pantalla completa abiertas: botón flotante ☰ para abrir el menú
 if (window.matchMedia) { try { window.matchMedia('(min-width: 901px)').addEventListener('change', sideApplyPin); } catch (e) { /* navegador viejo */ } }
 const PANTALLAS_APARTE = ['indicadores', 'rechazo', 'replanificar', 'sgadesap'];
 function irAPantalla(tipo) {
@@ -10530,6 +10533,206 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   window.pfStateForTest = () => P;
 })();
 
+</script>
+
+<script>
+/* ---- Fichas de moldeo (v144): datos del export "Artículos" de SGA (SQL 057). Consulta para quien tenga el permiso; carga solo admin. ---- */
+(function () {
+  const E = s => escHtml(s == null ? '' : String(s));
+  const F = { rows: null, loading: false, err: null, q: '', filtro: 'todas', area: '', lim: 200, pend: null, msg: null, ultima: null, busy: false, prog: '' };
+  const admin = () => !!(typeof CURRENT_PROFILE !== 'undefined' && CURRENT_PROFILE && CURRENT_PROFILE.es_admin);
+  const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const nf = (v, d) => (v == null || v === '') ? '' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: d == null ? 2 : d });
+  const SIN_SQL = 'Falta correr el SQL 057 en Supabase.';
+  const esSql = e => /articulos_moldeo|schema cache|does not exist|Could not find/i.test((e && e.message) || String(e || ''));
+
+  const CSS = `#fm-root{position:fixed;inset:0;background:#0f172a;color:#e2e8f0;z-index:60;overflow:auto;display:none;font-size:14px;line-height:1.45;--card:#1e293b;--line:#334155;--dim:#94a3b8;--acc:#f97316;--ok:#34d399;--warn:#fbbf24;--bad:#f87171}
+#fm-root.on{display:block}#fm-root *{box-sizing:border-box}
+#fm-root .wrap{max-width:1250px;margin:0 auto;padding:14px 16px 50px}
+#fm-root h1{font-size:1.15rem;margin:0}
+#fm-root .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+#fm-root button,#fm-root select,#fm-root input{font:inherit}
+#fm-root .btn{background:var(--card);border:1px solid var(--line);color:#e2e8f0;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:.85rem}
+#fm-root .btn.pri{background:var(--acc);color:#0f172a;border-color:var(--acc);font-weight:700}
+#fm-root .btn:disabled{opacity:.5;cursor:default}
+#fm-root .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+#fm-root .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+#fm-root .tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#fm-root .tile b{display:block;font-size:1.3rem}
+#fm-root .tile span{font-size:.74rem;color:var(--dim)}
+#fm-root .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+#fm-root .chip{background:var(--card);border:1px solid var(--line);color:#e2e8f0;padding:6px 11px;border-radius:999px;cursor:pointer;font-size:.8rem}
+#fm-root .chip.on{background:var(--acc);color:#0f172a;border-color:var(--acc);font-weight:700}
+#fm-root .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+#fm-root .bar input,#fm-root .bar select{background:#0f172a;color:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+#fm-root .bar input{flex:1;min-width:220px}
+#fm-root .tw{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+#fm-root table{border-collapse:collapse;width:100%;font-size:.8rem}
+#fm-root th{position:sticky;top:0;background:#162033;text-align:left;font-size:.7rem;color:var(--dim);font-weight:600;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+#fm-root td{padding:6px 8px;border-bottom:1px solid #243247;vertical-align:top}
+#fm-root td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#fm-root td.m{color:var(--dim);white-space:nowrap}
+#fm-root .tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:.7rem;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+#fm-root .tag.warn{color:var(--warn);border-color:var(--warn)}
+#fm-root .dim{color:var(--dim)}#fm-root .bad{color:var(--bad)}#fm-root .ok{color:var(--ok)}
+@media (max-width:640px){#fm-root .wrap{padding:10px 10px 40px}}`;
+
+  function ensureDom() {
+    if (document.getElementById('fm-root')) return;
+    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    const r = document.createElement('div'); r.id = 'fm-root'; r.innerHTML = '<div class="wrap" id="fm-wrap"></div>'; document.body.appendChild(r);
+  }
+  const puede = () => typeof puedeVer === 'function' && puedeVer('fichas_moldeo');
+
+  async function cargar(forzar) {
+    if (F.loading || (F.rows && !forzar)) return;
+    F.loading = true; F.err = null; pintar();
+    try {
+      const todo = [];
+      for (let desde = 0; ; desde += 1000) {
+        const { data, error } = await supabaseClient.from('articulos_moldeo').select('*').order('codigo').range(desde, desde + 999);
+        if (error) throw error;
+        todo.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      F.rows = todo.map(r => { r._b = norm(r.codigo + ' ' + (r.detalle || '') + ' ' + (r.cliente || '')); return r; });
+      try {
+        const { data: u } = await supabaseClient.from('articulos_moldeo_cargas').select('ts,archivo,filas,nuevos,modificados').order('ts', { ascending: false }).limit(1);
+        F.ultima = (u && u[0]) || null;
+      } catch (e) { /* sin historial */ }
+    } catch (e) { F.err = esSql(e) ? SIN_SQL : ('No se pudo leer: ' + ((e && e.message) || e)); F.rows = null; }
+    F.loading = false; pintar();
+  }
+
+  const mont = r => [1, 2, 3, 4].filter(i => r['montante' + i] && Number(r['canti_montante' + i]) > 0).map(i => E(String(r['montante' + i]).replace(/^MANGUITO\s*/i, '')) + ' <span class="dim">×' + nf(r['canti_montante' + i]) + '</span>').join('<br>');
+  const FILTROS = [['todas', 'Todas'], ['sin_ficha', 'Sin ficha cargada'], ['sin_area', 'Sin área'], ['sin_partes', 'Con ficha y partes en 0']];
+  const cumple = (r, f) => f === 'sin_ficha' ? !r.ficha_cargada : f === 'sin_area' ? !r.area : f === 'sin_partes' ? (r.ficha_cargada && !Number(r.cantidad_partes)) : true;
+
+  function pintar() {
+    const w = document.getElementById('fm-wrap'); if (!w) return;
+    const foco = document.activeElement && document.activeElement.id === 'fm-q';
+    let h = '<div class="top"><h1>🧱 Fichas de moldeo</h1><div>' +
+      (admin() ? '<button class="btn pri" onclick="fmCargarElegir()"' + (F.busy ? ' disabled' : '') + '>📥 Cargar archivo de Artículos</button> ' : '') +
+      '<button class="btn" onclick="fmClose()">✕ Cerrar</button></div></div>';
+    if (F.msg) h += '<div class="panel">' + F.msg + '</div>';
+    if (F.pend) h += pendHtml();
+    if (F.loading && !F.rows) h += '<div class="dim" style="padding:14px">Cargando fichas…</div>';
+    else if (F.err) h += '<div class="panel bad">' + E(F.err) + '</div>';
+    else if (F.rows) {
+      const R = F.rows, cnt = f => R.filter(r => cumple(r, f)).length;
+      h += '<div class="tiles">' +
+        `<div class="tile"><b>${nf(R.length, 0)}</b><span>artículos</span></div>` +
+        `<div class="tile"><b class="ok">${nf(R.length - cnt('sin_ficha'), 0)}</b><span>con ficha de moldeo</span></div>` +
+        `<div class="tile"><b class="${cnt('sin_ficha') ? 'warn' : ''}">${nf(cnt('sin_ficha'), 0)}</b><span>sin ficha cargada en SGA</span></div>` +
+        `<div class="tile"><b>${nf(cnt('sin_area'), 0)}</b><span>sin área</span></div>` +
+        `<div class="tile"><b>${nf(cnt('sin_partes'), 0)}</b><span>con ficha y partes en 0</span></div></div>`;
+      if (F.ultima) h += '<div class="dim" style="font-size:.76rem;margin:-4px 0 10px">Última carga: ' + E(new Date(F.ultima.ts).toLocaleString('es-AR')) + ' · ' + E(F.ultima.archivo || '') + ' · ' + nf(F.ultima.filas, 0) + ' filas (' + nf(F.ultima.nuevos, 0) + ' nuevas, ' + nf(F.ultima.modificados, 0) + ' modificadas)</div>';
+      h += '<div class="chips">' + FILTROS.map(([k, t]) => `<button class="chip${F.filtro === k ? ' on' : ''}" onclick="fmFiltro('${k}')">${t} (${nf(k === 'todas' ? R.length : cnt(k), 0)})</button>`).join('') + '</div>';
+      const areas = [...new Set(R.map(r => r.area).filter(Boolean))].sort();
+      h += '<div class="bar"><input id="fm-q" type="search" placeholder="Buscar por código, detalle o cliente…" value="' + E(F.q) + '" oninput="fmBusca(this.value)" autocomplete="off">' +
+        '<select onchange="fmArea(this.value)"><option value="">Todas las áreas</option>' + areas.map(a => `<option value="${E(a)}"${F.area === a ? ' selected' : ''}>${E(a)}</option>`).join('') + '</select></div>';
+      const ws = norm(F.q).split(/\s+/).filter(Boolean);
+      const L = R.filter(r => cumple(r, F.filtro) && (!F.area || r.area === F.area) && ws.every(x => r._b.includes(x)));
+      if (!L.length) h += '<div class="dim" style="padding:14px">No hay artículos con ese filtro.</div>';
+      else {
+        h += '<div class="dim" style="font-size:.76rem;margin-bottom:6px">' + nf(L.length, 0) + ' artículos' + (L.length > F.lim ? ' (se muestran ' + nf(F.lim, 0) + ')' : '') + '</div>';
+        h += '<div class="tw"><table><tr><th>Código</th><th>Detalle</th><th>Cliente</th><th>Área</th><th>Pzas x molde</th><th>Partes</th><th>Moldes x col.</th><th>Filtro</th><th>Noyos</th><th>Montantes</th><th>Probeta</th><th>Material</th><th>Peso neto</th><th>Arena</th></tr>' +
+          L.slice(0, F.lim).map(r => '<tr>' +
+            `<td class="m">${E(r.codigo)}</td><td><b>${E(r.detalle)}</b>${r.ficha_cargada ? '' : ' <span class="tag warn">sin ficha</span>'}</td><td class="m">${E(r.cliente)}</td>` +
+            `<td>${r.area ? E(r.area) : '<span class="dim">—</span>'}</td><td class="n">${nf(r.piezas_x_molde)}</td><td class="n">${Number(r.cantidad_partes) ? nf(r.cantidad_partes) : '<span class="dim">—</span>'}</td>` +
+            `<td class="n">${nf(r.moldes_x_columna)}</td><td>${r.lleva_filtro ? 'Sí' : ''}</td><td class="n">${Number(r.cantidad_noyos) ? nf(r.cantidad_noyos) : ''}</td>` +
+            `<td>${mont(r)}</td><td class="m">${E(r.tipo_probeta)}</td><td class="m">${E(r.material)}</td><td class="n">${nf(r.peso_neto)}</td><td class="n">${Number(r.peso_neto_arena) ? nf(r.peso_neto_arena) : ''}</td></tr>`).join('') + '</table></div>';
+        if (L.length > F.lim) h += '<div style="margin-top:10px"><button class="btn" onclick="fmMas()">Ver 200 más</button></div>';
+      }
+    }
+    w.innerHTML = h;
+    if (foco) { const i = document.getElementById('fm-q'); if (i) { i.focus(); const n = i.value.length; try { i.setSelectionRange(n, n); } catch (e) { /* sin cursor */ } } }
+  }
+
+  function pendHtml() {
+    const p = F.pend;
+    return '<div class="panel"><b>📥 ' + E(p.nombre) + '</b><div style="margin:6px 0">' +
+      `Leí <b>${nf(p.filas.length, 0)}</b> artículos (${nf(p.conFicha, 0)} con ficha, ${nf(p.filas.length - p.conFicha, 0)} sin ficha).` +
+      (p.nuevos != null ? ` Código${p.nuevos === 1 ? '' : 's'} que todavía no están en el sistema: <b>${nf(p.nuevos, 0)}</b>.` : '') +
+      (p.malas ? ` <span class="bad">${nf(p.malas, 0)} líneas se ignoraron por no tener el formato esperado.</span>` : '') +
+      '</div><div class="dim" style="font-size:.78rem;margin-bottom:8px">Se cargan o actualizan por código; no se borra ningún artículo. Solo se modifica lo que cambió.</div>' +
+      (F.busy ? '<div>' + E(F.prog) + '</div>' : '<button class="btn pri" onclick="fmCargarOk()">Cargar</button> <button class="btn" onclick="fmCargarNo()">Cancelar</button>') + '</div>';
+  }
+
+  // ---------- lectura del archivo (columnas separadas por ^, sin encabezado: así sale de SGA) ----------
+  const txt = v => { v = String(v == null ? '' : v).trim(); return (v === '' || v === '.') ? null : v; };
+  const num = v => { v = String(v == null ? '' : v).trim().replace(',', '.'); if (v === '' || v === '.') return null; const n = Number(v); return isNaN(n) ? null : n; };
+  function parsear(texto) {
+    const lineas = texto.split(/\r?\n/).filter(l => l.trim());
+    if (!lineas.length || !lineas[0].includes('^')) throw new Error('El archivo no tiene el formato de Artículos de SGA (columnas separadas por ^).');
+    if (/^cliente\s*\^/i.test(lineas[0])) lineas.shift();
+    const mapa = new Map(); let malas = 0;
+    lineas.forEach(l => {
+      const c = l.split('^').map(x => x.trim());
+      if (c.length < 25 || !/^\d{12}$/.test(c[1])) { malas++; return; }
+      const conFicha = c[5] !== '' || (c[8] !== '' && c[8] !== '.');
+      mapa.set(c[1], {
+        codigo: c[1], cliente: txt(c[0]), detalle: txt(c[2]), area: txt(c[3]), piezas_x_molde: num(c[4]), cantidad_partes: num(c[24]),
+        moldes_x_columna: num(c[6]), lleva_filtro: c[7].toUpperCase() === 'S', cantidad_noyos: num(c[17]), tipo_probeta: txt(c[5]),
+        montante1: txt(c[8]), canti_montante1: num(c[9]), montante2: txt(c[10]), canti_montante2: num(c[11]),
+        montante3: txt(c[12]), canti_montante3: num(c[13]), montante4: txt(c[14]), canti_montante4: num(c[15]),
+        material: txt(c[18]), peso_neto: num(c[16]), peso_neto_arena: num(c[19]), tiempo_estimado_moldeo: num(c[21]), ficha_cargada: conFicha,
+      });
+    });
+    return { filas: [...mapa.values()], malas };
+  }
+
+  window.fmOpen = () => {
+    if (!puede()) return;
+    ensureDom(); document.getElementById('fm-root').classList.add('on'); pintar(); cargar(false);
+  };
+  window.fmClose = () => { const r = document.getElementById('fm-root'); if (r) r.classList.remove('on'); if (window.sideMarcar) window.sideMarcar(null); };
+  window.fmFiltro = k => { F.filtro = k; F.lim = 200; pintar(); };
+  window.fmArea = a => { F.area = a; F.lim = 200; pintar(); };
+  window.fmBusca = v => { F.q = v; F.lim = 200; pintar(); };
+  window.fmMas = () => { F.lim += 200; pintar(); };
+  window.fmCargarNo = () => { if (F.busy) return; F.pend = null; pintar(); };
+  window.fmCargarElegir = () => {
+    if (!admin()) return;
+    ensureDom(); document.getElementById('fm-root').classList.add('on'); F.msg = null; pintar(); cargar(false);
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,.txt,text/plain,text/csv';
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      try {
+        const buf = await f.arrayBuffer();
+        const r = parsear(new TextDecoder('windows-1252').decode(buf));
+        if (!r.filas.length) throw new Error('No encontré artículos en el archivo.');
+        let nuevos = null;
+        if (F.rows) { const ya = new Set(F.rows.map(x => x.codigo)); nuevos = r.filas.filter(x => !ya.has(x.codigo)).length; }
+        F.pend = { nombre: f.name, filas: r.filas, malas: r.malas, conFicha: r.filas.filter(x => x.ficha_cargada).length, nuevos };
+        F.msg = null;
+      } catch (e) { F.pend = null; F.msg = '<span class="bad">' + E((e && e.message) || e) + '</span>'; }
+      pintar();
+    };
+    inp.click();
+  };
+  window.fmCargarOk = async () => {
+    const p = F.pend; if (!p || F.busy) return;
+    F.busy = true; let nuevos = 0, modif = 0;
+    try {
+      const T = 500;
+      for (let i = 0; i < p.filas.length; i += T) {
+        F.prog = 'Cargando… ' + nf(Math.min(i + T, p.filas.length), 0) + ' de ' + nf(p.filas.length, 0); pintar();
+        const { data, error } = await supabaseClient.rpc('articulos_moldeo_cargar', { p_filas: p.filas.slice(i, i + T) });
+        if (error) throw error;
+        nuevos += Number((data && data.nuevos) || 0); modif += Number((data && data.modificados) || 0);
+      }
+      await supabaseClient.rpc('articulos_moldeo_registrar_carga', { p_archivo: p.nombre, p_filas: p.filas.length, p_nuevos: nuevos, p_modificados: modif });
+      F.msg = '✅ Listo: ' + nf(p.filas.length, 0) + ' artículos leídos, <b>' + nf(nuevos, 0) + '</b> nuevos y <b>' + nf(modif, 0) + '</b> modificados.';
+      if (typeof showToast === 'function') showToast('Fichas de moldeo cargadas', 'success');
+      F.pend = null; F.busy = false; await cargar(true);
+    } catch (e) {
+      F.busy = false;
+      F.msg = '<span class="bad">' + E(esSql(e) ? SIN_SQL : ('No se pudo cargar: ' + ((e && e.message) || e))) + '</span>' + ((nuevos || modif) ? '<br>Ya se habían cargado ' + nf(nuevos + modif, 0) + ' artículos antes del error; podés volver a cargar el archivo.' : '');
+      pintar();
+    }
+  };
+})();
 </script>
 </body>
 </html>
