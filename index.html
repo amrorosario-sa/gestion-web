@@ -5696,7 +5696,7 @@ function buildStatusPill(r) {
   }
   if (r.estado_general === 'Fundido / En Terminación') return `<span class="pill pill-ready rt-click" style="cursor:pointer;" title="Tocá para ver la ruta de Terminación" onclick="event.stopPropagation(); window.rutaOpen && rutaOpen('${rowKey(r)}')">📦 Fundido / Terminación</span>${etapaDesdeTxt(r)}${window.rutaExtra ? window.rutaExtra(r) : ''}${window.pfExtra ? window.pfExtra(r) : ''}`;
   if (r.estado_general === 'Cancelado') return `<span class="pill pill-danger">${r.area_actual}</span>`;
-  return `<span class="pill pill-warning">⏳ En: ${r.area_actual}</span>${etapaDesdeTxt(r)}${window.pfExtra ? window.pfExtra(r) : ''}`;
+  return `<span class="pill pill-warning">⏳ En: ${r.area_actual}</span>${etapaDesdeTxt(r)}${window.moldMarca ? window.moldMarca(r) : ''}${window.pfExtra ? window.pfExtra(r) : ''}`;
 }
 function buildRepBadge(r) {
   if (r.es_repuesto) return '<span class="tag-rep">REPUESTO</span> ';
@@ -10930,7 +10930,8 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     cont: {}, contDia: hoy(), contQ: '', contSolo: false,
     mov: null, movFil: '', movLoading: false,
     cDesde: hoy().slice(0, 8) + '01', cHasta: hoy(), cons: null, consLoading: false, cAbierto: new Set(), cOrden: [],
-    rec: null, recLoading: false, recQ: '', recFil: 'todos', recAb: null, recEd: null, bulk: '', bulkRes: null
+    rec: null, recLoading: false, recQ: '', recFil: 'todos', recAb: null, recEd: null, bulk: '', bulkRes: null,
+    rDesde: sumDias(hoy(), -29), rHasta: hoy(), rPrev: null, rRango: null
   };
 
   const CSS = [
@@ -10980,7 +10981,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   }
   const puede = () => { try { return typeof puedeVer === 'function' && puedeVer('insumos'); } catch (e) { return false; } };
   const puedeEd = () => { try { return typeof puedeVer === 'function' && puedeVer('insumos_editar'); } catch (e) { return false; } };
-  const errSql = e => { const m = (e && e.message) || String(e); return /ins_stock_v|ins_movimientos|ins_receta|ins_insumos|schema cache|does not exist|Could not find/i.test(m) ? SIN_SQL : m; };
+  const errSql = e => { const m = (e && e.message) || String(e); if (/ins_recalcular|ins_recalculos|_ins_moldeo_deseado/i.test(m)) return 'Falta correr el SQL 060 en Supabase (recalcular consumo).'; return /ins_stock_v|ins_movimientos|ins_receta|ins_insumos|schema cache|does not exist|Could not find/i.test(m) ? SIN_SQL : m; };
 
   async function rpc(fn, args, ok) {
     const { data, error } = await supabaseClient.rpc(fn, args);
@@ -11142,7 +11143,8 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const lista = [...m.values()].filter(t => t.tot !== 0).sort((a, b) => b.tot - a.tot);
     return { lista, dias: [...new Set(G.cons.map(x => x.dia))].sort() };
   }
-  function vistaCons() {
+  function vistaCons() { return vistaConsBase() + panelRecalc(); }
+  function vistaConsBase() {
     let h = '<div class="bar"><button class="chip" onclick="insRango(0)">Hoy</button><button class="chip" onclick="insRango(6)">7 días</button><button class="chip" onclick="insRango(29)">30 días</button><button class="chip" onclick="insRango(-1)">Este mes</button>' +
       '<label>Desde <input type="date" id="ins-cd" value="' + G.cDesde + '" max="' + hoy() + '" onchange="insFechas()"></label><label>Hasta <input type="date" id="ins-ch" value="' + G.cHasta + '" max="' + hoy() + '" onchange="insFechas()"></label>' +
       '<button class="btn" style="margin-left:auto" onclick="insCsv()"' + (G.cons && G.cons.length ? '' : ' disabled') + '>⬇️ Descargar CSV</button></div>';
@@ -11350,6 +11352,33 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     await cargarStock(); cargarRec();
   };
 
+  /* ---------------- recalcular consumo de manguitos desde la ficha (SQL 060) ---------------- */
+  function panelRecalc() {
+    if (!puedeEd()) return '';
+    const P = G.rPrev;
+    let h = '<div class="panel"><h2>🔄 Recalcular consumo de manguitos desde la Ficha de modelos</h2><div class="dim" style="font-size:.78rem;margin-bottom:8px">Si corregiste montantes en la ficha y querés corregir también lo ya moldeado, elegí desde qué fecha y mirá primero las diferencias. Solo se toca el consumo automático de moldeo de ese rango: los conteos, ingresos, consumos manuales y consumos de aros quedan como están. Si una pieza cambió de diseño en una fecha, recalculá solo desde esa fecha. Corregir consumos anteriores al último conteo cambia el historial pero no el stock actual.</div>' +
+      '<div class="bar"><label>Desde <input type="date" value="' + G.rDesde + '" max="' + hoy() + '" onchange="insRecalcFecha(\'d\',this.value)"></label><label>Hasta <input type="date" value="' + G.rHasta + '" max="' + hoy() + '" onchange="insRecalcFecha(\'h\',this.value)"></label><button class="btn" onclick="insRecalcPrev()">Ver diferencias</button></div>';
+    if (P) {
+      if (!P.length) h += '<div class="ok">Sin diferencias: lo anotado entre el ' + fmtDia(G.rRango[0]) + ' y el ' + fmtDia(G.rRango[1]) + ' coincide con la ficha actual.</div>';
+      else h += '<div class="tw"><table><tr><th>Manguito</th><th class="n">Anotado</th><th class="n">Quedaría</th><th class="n">Diferencia</th><th class="n">Moldeos afectados</th></tr>' +
+        P.map(x => '<tr><td><b>' + E(x.nombre) + '</b></td><td class="n">' + nf(x.actual, 2) + '</td><td class="n">' + nf(x.nuevo, 2) + '</td><td class="n ' + (Number(x.diferencia) < 0 ? 'bad' : 'ok') + '"><b>' + (Number(x.diferencia) > 0 ? '+' : '') + nf(x.diferencia, 2) + '</b> <span class="dim">' + E(x.unidad) + '</span></td><td class="n">' + nf(x.piezas_afectadas, 0) + '</td></tr>').join('') + '</table></div>' +
+        '<div style="margin-top:10px"><button class="btn pri" onclick="insRecalcAplicar()">Aplicar recálculo (' + fmtDia(G.rRango[0]) + ' al ' + fmtDia(G.rRango[1]) + ')</button></div>';
+    }
+    return h + '</div>';
+  }
+  window.insRecalcFecha = (w, v) => { if (!v) return; if (w === 'd') G.rDesde = v; else G.rHasta = v; G.rPrev = null; pintar(); };
+  window.insRecalcPrev = async () => {
+    if (G.rDesde > G.rHasta) { toast('La fecha "Desde" no puede ser posterior a "Hasta"', 'error'); return; }
+    const r = await rpc('ins_recalcular_moldeo_preview', { p_desde: G.rDesde, p_hasta: G.rHasta });
+    if (r) { G.rPrev = r.data || []; G.rRango = [G.rDesde, G.rHasta]; pintar(); }
+  };
+  window.insRecalcAplicar = async () => {
+    if (!G.rPrev || !G.rRango) return;
+    if (!confirm('¿Aplicar el recálculo del consumo de manguitos entre el ' + fmtDia(G.rRango[0]) + ' y el ' + fmtDia(G.rRango[1]) + '? Queda registrado.')) return;
+    const r = await rpc('ins_recalcular_moldeo', { p_desde: G.rRango[0], p_hasta: G.rRango[1] });
+    if (r) { const d = r.data || {}; toast('Recalculado: ' + (d.actualizados || 0) + ' corregidos, ' + (d.agregados || 0) + ' agregados, ' + (d.eliminados || 0) + ' eliminados'); G.rPrev = null; G.cons = null; await cargarStock(); cargarCons(); }
+  };
+
   /* aviso en el menú: cantidad de insumos para pedir */
   async function contarRojos() {
     if (!puede()) return;
@@ -11369,6 +11398,62 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     } catch (e) { /* menú todavía no armado */ }
   }, 800);
   setTimeout(contarRojos, 5000); setInterval(contarRojos, 300000);
+})();
+</script>
+<script>
+/* ---- Piezas moldeadas por ítem (v149): cruce ESTIMADO del Moldeo por día con los ítems que están en Moldeo / Fusión (código + cliente, desde la fecha de la nota de venta, las piezas van primero al ítem de entrega más próxima). Solo informativo. ---- */
+(function () {
+  const hoyIso = () => (typeof diaLocalStr === 'function') ? diaLocalStr() : new Date().toISOString().slice(0, 10);
+  const addD = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const norm = s => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const fd = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+  const S = { rows: null, sig: '', t: 0, cache: null, ct: 0 };
+
+  function asignar() {
+    const data = (typeof DATA !== 'undefined' && Array.isArray(DATA)) ? DATA : null;
+    if (!data || !S.rows) return new Map();
+    if (S.cache && Date.now() - S.ct < 3000) return S.cache;
+    const res = new Map(), porClave = new Map(), grupos = new Map();
+    S.rows.forEach(m => { const k = norm(m.codigo) + '|' + norm(m.cliente); if (!porClave.has(k)) porClave.set(k, []); porClave.get(k).push({ dia: m.dia, rem: Number(m.cant) || 0 }); });
+    data.forEach(r => { if (r.area_actual !== 'Moldeo / Fusión' || r.estado_general === 'Cancelado' || !r.codigo) return; const k = norm(r.codigo) + '|' + norm(r.cliente); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
+    grupos.forEach((its, k) => {
+      const ms = porClave.get(k); if (!ms) return;
+      ms.sort((a, b) => a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0);
+      its.sort((a, b) => String(a.fecha_entrega || '9999').localeCompare(String(b.fecha_entrega || '9999')) || String(a.fecha_nv || '').localeCompare(String(b.fecha_nv || '')));
+      its.forEach(r => {
+        const de = Number(r.pend != null ? r.pend : r.cant) || 0, desde = r.fecha_nv || '0000-00-00'; let falta = de, n = 0, ult = null;
+        for (const m of ms) { if (falta <= 0) break; if (m.rem <= 0 || m.dia < desde) continue; const t = Math.min(m.rem, falta); m.rem -= t; falta -= t; n += t; ult = m.dia; }
+        if (n > 0) res.set(r.id, { n, ult, de });
+      });
+    });
+    S.cache = res; S.ct = Date.now(); return res;
+  }
+  window.moldMarca = r => {
+    try {
+      if (!r || r.area_actual !== 'Moldeo / Fusión' || typeof puedeVer !== 'function' || !puedeVer('moldeo')) return '';
+      const a = asignar().get(r.id); if (!a) return '';
+      return '<div style="font-size:0.72rem;margin-top:3px;color:#38bdf8;" title="Estimado: cruza el Moldeo por día con el pedido por código y cliente (desde la fecha de la nota de venta). Puede no coincidir si se moldea para stock o para otro pedido del mismo cliente.">🧱 ' + a.n + ' de ' + a.de + ' moldeadas (' + fd(a.ult) + ')</div>';
+    } catch (e) { return ''; }
+  };
+
+  async function cargar() {
+    try {
+      if (typeof CURRENT_PROFILE === 'undefined' || !CURRENT_PROFILE || typeof puedeVer !== 'function' || !puedeVer('moldeo')) return;
+      S.t = Date.now();   // si falla, se reintenta recién en 5 minutos
+      const rows = [], desde = addD(hoyIso(), -150);
+      for (let d = 0; ; d += 1000) {
+        const { data, error } = await supabaseClient.from('moldeo_diario').select('id,dia,codigo,cliente,cant').gte('dia', desde).order('dia').order('id').range(d, d + 999);
+        if (error) throw error;
+        rows.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      const sig = rows.length + ':' + (rows.length ? rows[rows.length - 1].id : 0) + ':' + rows.reduce((a, x) => a + (Number(x.cant) || 0), 0);
+      const cambio = sig !== S.sig; S.rows = rows; S.sig = sig; S.cache = null;
+      if (cambio && typeof applyFilters === 'function') applyFilters();
+    } catch (e) { if (!S.rows) S.rows = []; }
+  }
+  setInterval(() => { if (!S.t || Date.now() - S.t > 300000) cargar(); }, 4000);
+  window.moldMarcaRefrescar = () => { S.t = 0; };
 })();
 </script>
 </body>
