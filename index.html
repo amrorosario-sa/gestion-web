@@ -2809,8 +2809,8 @@ const SECCIONES_DEF = [
   ['ventas', '💰 Ventas (montos: indicador de ventas)'],
   ['articulos', '📋 Artículos'],
   ['fichas_moldeo', '📇 Ficha de modelos (Artículos): ver área, partes, montantes y noyos de cada pieza'],
-  ['insumos', '📦 Insumos: ver stock, consumo y alertas de compra'],
-  ['insumos_editar', '📦 Insumos: contar stock, cargar ingresos y consumos, puntos de pedido e insumos de cada aro'],
+  ['insumos', '📦 Stock Almacén: ver stock, consumo y alertas de compra'],
+  ['insumos_editar', '📦 Stock Almacén: contar stock, cargar ingresos y consumos, puntos de pedido e insumos de cada aro'],
 ];
 // Agrupa SECCIONES_DEF para mostrarlas por lugar real en el tablero (antes era una sola
 // lista plana y mezclaba, por ejemplo, "Moldeo por día" bajo el nombre "Terminación" aunque
@@ -2823,7 +2823,7 @@ const SECCIONES_GRUPOS = [
   { g: '🔧 Terminación', items: ['prog_terminacion', 'ter_stock', 'kan_z', 'ter_e1'] },
   { g: '🔩 Mecanizado', items: ['circuito', 'prog_mecanizado', 'mec_stock', 'kan_mec'] },
   { g: '📦 Kanban y Stock', items: ['kan_aros'] },
-  { g: '📦 Insumos', items: ['insumos', 'insumos_editar'] },
+  { g: '📦 Stock Almacén', items: ['insumos', 'insumos_editar'] },
   { g: '📥 Cargas', items: ['cargar_remitos', 'conciliar_remitos', 'cargar_moldeo'] },
   { g: '🧾 Despacho', items: ['hojas_pesada'] },
   { g: '💰 Comercial', items: ['ventas'] },
@@ -3114,13 +3114,12 @@ const SIDE_GROUPS = [
   { id: 'mold', ic: '🧱', nombre: 'Moldeo', items: [
     { id: 'ter_mdia', ic: '🧱', t: 'Moldeo por día', sec: 'moldeo_dia', run: () => window.pfMoldeoOpen && window.pfMoldeoOpen() },
     { id: 'mold_fichas', ic: '📇', t: 'Ficha de modelos (Artículos)', sec: 'fichas_moldeo', run: () => window.fmOpen && window.fmOpen() },
-    { id: 'mold_consumo', ic: '🧵', t: 'Consumo de manguitos', sec: 'moldeo_dia', run: () => window.mgOpen && window.mgOpen() },
   ] },
   { id: 'fus', ic: '🔥', nombre: 'Fusión', items: [
     { id: 'c_parte', ic: '✅', t: 'Listas para fundir y Terminación', sec: 'parte_fusion', run: () => window.pfOpen && window.pfOpen('seg') },
     { id: 'c_falta', ic: '⏳', t: 'Coladas que faltan completar', sec: 'parte_fusion', run: () => window.pfOpen && window.pfOpen('falta') },
   ] },
-  { id: 'ins', ic: '📦', nombre: 'Insumos', items: [
+  { id: 'ins', ic: '📦', nombre: 'Stock Almacén', items: [
     { id: 'ins_stock', ic: '🚦', t: 'Stock y alertas', sec: 'insumos', run: () => window.insOpen && window.insOpen('stock') },
     { id: 'ins_contar', ic: '📋', t: 'Contar stock', sec: 'insumos_editar', run: () => window.insOpen && window.insOpen('contar') },
     { id: 'ins_mov', ic: '🔁', t: 'Ingresos y consumos', sec: 'insumos', run: () => window.insOpen && window.insOpen('mov') },
@@ -10931,7 +10930,8 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     mov: null, movFil: '', movLoading: false,
     cDesde: hoy().slice(0, 8) + '01', cHasta: hoy(), cons: null, consLoading: false, cAbierto: new Set(), cOrden: [],
     rec: null, recLoading: false, recQ: '', recFil: 'todos', recAb: null, recEd: null, bulk: '', bulkRes: null,
-    rDesde: sumDias(hoy(), -29), rHasta: hoy(), rPrev: null, rRango: null
+    rDesde: sumDias(hoy(), -29), rHasta: hoy(), rPrev: null, rRango: null,
+    fichas: new Map(), rev: new Map(), cMol: null, recMap: null, cVer: {}
   };
 
   const CSS = [
@@ -10971,6 +10971,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     '#ins-root .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:5;display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto}',
     '#ins-root .modal>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:560px;width:100%}',
     '#ins-root .cin{width:110px;text-align:right}',
+    '#ins-root summary{cursor:pointer}',
     '@media (max-width:640px){#ins-root .wrap{padding:10px 10px 50px}}'
   ].join('\n');
 
@@ -11127,37 +11128,90 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   async function cargarCons() {
     G.consLoading = true; pintar();
     try {
-      G.cons = await pedirTodo('ins_movimientos', 'insumo_id,tipo,cantidad,dia', q => q.like('tipo', 'consumo%').eq('anulado', false).gte('dia', G.cDesde).lte('dia', G.cHasta).order('id'));
-    } catch (e) { G.err = errSql(e); G.cons = null; }
+      const led = await pedirTodo('ins_movimientos', 'insumo_id,tipo,cantidad,dia,nota,ref_tabla,ref_id', q => q.like('tipo', 'consumo%').eq('anulado', false).gte('dia', G.cDesde).lte('dia', G.cHasta).order('id'));
+      const mol = await pedirTodo('moldeo_diario', 'id,dia,codigo,descripcion,cant', q => q.gte('dia', G.cDesde).lte('dia', G.cHasta).order('id'));
+      const falta = [...new Set(mol.map(r => r.codigo))].filter(c => !G.fichas.has(c));
+      for (let i = 0; i < falta.length; i += 150) {
+        const { data, error } = await supabaseClient.from('articulos_moldeo').select('codigo,detalle,montante1,canti_montante1,montante2,canti_montante2,montante3,canti_montante3,montante4,canti_montante4').in('codigo', falta.slice(i, i + 150));
+        if (error) throw error;
+        (data || []).forEach(f => G.fichas.set(f.codigo, f));
+      }
+      try { const rv = await supabaseClient.from('articulos_moldeo_sin_manguitos').select('codigo,nota'); if (!rv.error) G.rev = new Map((rv.data || []).map(x => [x.codigo, x])); } catch (e) { /* SQL 058 sin correr */ }
+      if (!G.recMap) { try { const rs = await pedirTodo('mec_recetas', 'id,nombre,salida', q => q.order('id')); G.recMap = new Map(rs.map(r => [r.id, r.nombre || r.salida || r.id])); } catch (e) { G.recMap = new Map(); } }
+      G.cons = led; G.cMol = mol;
+    } catch (e) { G.err = errSql(e); G.cons = null; G.cMol = null; }
     G.consLoading = false; pintar();
   }
   function calcCons() {
-    const m = new Map();
+    const molById = new Map((G.cMol || []).map(r => [r.id, r])), m = new Map();
     G.cons.forEach(x => {
       const r = G.byId.get(x.insumo_id) || { nombre: String(x.insumo_id), unidad: '' }, q = -Number(x.cantidad);
-      const t = m.get(x.insumo_id) || { id: x.insumo_id, nombre: r.nombre, unidad: r.unidad, tot: 0, moldeo: 0, aro: 0, manual: 0, dias: {} };
+      const t = m.get(x.insumo_id) || { id: x.insumo_id, nombre: r.nombre, unidad: r.unidad, tot: 0, moldeo: 0, aro: 0, manual: 0, dias: {}, det: new Map() };
       t.tot += q; t.dias[x.dia] = (t.dias[x.dia] || 0) + q;
-      if (x.tipo === 'consumo_moldeo') t.moldeo += q; else if (x.tipo === 'consumo_aro') t.aro += q; else t.manual += q;
-      m.set(x.insumo_id, t);
+      let key, d;
+      if (x.tipo === 'consumo_moldeo') {
+        t.moldeo += q; const ml = molById.get(x.ref_id), cod = ml ? ml.codigo : String(x.nota || '').replace(/^Moldeo · /, '');
+        const f = G.fichas.get(cod); key = 'm|' + cod;
+        d = t.det.get(key) || { origen: 'Moldeo', codigo: cod, detalle: (ml && ml.descripcion) || (f && f.detalle) || '', cant: 0, u: 0, refs: new Set() };
+        if (ml && !d.refs.has(ml.id)) { d.refs.add(ml.id); d.cant += Number(ml.cant) || 0; }
+      } else if (x.tipo === 'consumo_aro') {
+        t.aro += q; const rid = String(x.nota || '').replace(/^Aro armado · /, ''); key = 'a|' + rid;
+        d = t.det.get(key) || { origen: 'Aro armado', codigo: rid, detalle: (G.recMap && G.recMap.get(rid)) || '', cant: null, u: 0 };
+      } else {
+        t.manual += q; const nt = x.nota || '(sin nota)'; key = 'x|' + nt;
+        d = t.det.get(key) || { origen: 'Manual', codigo: '', detalle: nt, cant: null, u: 0 };
+      }
+      d.u += q; t.det.set(key, d); m.set(x.insumo_id, t);
     });
     const lista = [...m.values()].filter(t => t.tot !== 0).sort((a, b) => b.tot - a.tot);
     return { lista, dias: [...new Set(G.cons.map(x => x.dia))].sort() };
   }
-  function vistaCons() { return vistaConsBase() + panelRecalc(); }
-  function vistaConsBase() {
-    let h = '<div class="bar"><button class="chip" onclick="insRango(0)">Hoy</button><button class="chip" onclick="insRango(6)">7 días</button><button class="chip" onclick="insRango(29)">30 días</button><button class="chip" onclick="insRango(-1)">Este mes</button>' +
+  // piezas moldeadas cuya ficha no tiene montantes (su consumo de manguitos no se cuenta); las revisadas ("no lleva") se separan
+  function calcSin() {
+    const sin = new Map(), rev = new Map(); let piezas = 0, piezasSin = 0;
+    (G.cMol || []).forEach(r => {
+      const f = G.fichas.get(r.codigo), cant = Number(r.cant) || 0; piezas += cant; let tuvo = false;
+      if (f) for (let i = 1; i <= 4; i++) { if (f['montante' + i] && (Number(f['canti_montante' + i]) || 0) > 0) tuvo = true; }
+      if (!tuvo) {
+        const ok = G.rev.has(r.codigo), mp = ok ? rev : sin; if (!ok) piezasSin += cant;
+        const s = mp.get(r.codigo) || { codigo: r.codigo, detalle: r.descripcion || (f && f.detalle) || '', cant: 0, motivo: f ? 'La ficha no tiene montantes cargados' : 'No está en la Ficha de modelos' };
+        s.cant += cant; mp.set(r.codigo, s);
+      }
+    });
+    return { sin: [...sin.values()].sort((a, b) => b.cant - a.cant), rev: [...rev.values()].sort((a, b) => b.cant - a.cant), piezas, piezasSin };
+  }
+  function vistaCons() {
+    let h = '<div class="dim" style="font-size:.78rem;margin-bottom:10px">Consumo anotado al moldear (piezas moldeadas × cantidad de cada montante de la Ficha de modelos) y al armar aros (según los insumos de cada aro), más los consumos manuales. Tocá un insumo para ver dónde se usó. Es consumo teórico: no cuenta lo que se rompió o se reusó.</div>' +
+      '<div class="bar"><button class="chip" onclick="insRango(0)">Hoy</button><button class="chip" onclick="insRango(6)">7 días</button><button class="chip" onclick="insRango(29)">30 días</button><button class="chip" onclick="insRango(-1)">Este mes</button>' +
       '<label>Desde <input type="date" id="ins-cd" value="' + G.cDesde + '" max="' + hoy() + '" onchange="insFechas()"></label><label>Hasta <input type="date" id="ins-ch" value="' + G.cHasta + '" max="' + hoy() + '" onchange="insFechas()"></label>' +
       '<button class="btn" style="margin-left:auto" onclick="insCsv()"' + (G.cons && G.cons.length ? '' : ' disabled') + '>⬇️ Descargar CSV</button></div>';
     if (G.consLoading && !G.cons) return h + '<div class="dim">Calculando…</div>';
-    if (!G.cons) return h;
-    if (!G.cons.length) return h + '<div class="panel dim">No hay consumos registrados entre esas fechas. El consumo de manguitos y de aros se anota solo al moldear / armar; los que ya estaban moldeados se cargaron al correr el SQL 059.</div>';
+    if (!G.cons || !G.cMol) return h;
+    const s = calcSin();
+    if (!G.cons.length) return h + '<div class="panel dim">No hay consumos registrados entre esas fechas. El consumo de manguitos y de aros se anota solo al moldear / armar; los que ya estaban moldeados se cargaron al correr el SQL 059.</div>' + vistaSin(s) + panelRecalc();
     const c = calcCons(); G.cOrden = c.lista;
-    h += '<div class="panel"><h2>Por insumo</h2><div class="tw"><table><tr><th>Insumo</th><th class="n">Total</th><th class="n">Moldeo</th><th class="n">Aros armados</th><th class="n">Manual</th></tr>' +
-      c.lista.map(t => '<tr><td><b>' + E(t.nombre) + '</b></td><td class="n"><b>' + nf(t.tot, 2) + '</b> <span class="dim">' + E(t.unidad) + '</span></td><td class="n">' + (t.moldeo ? nf(t.moldeo, 2) : '<span class="dim">·</span>') + '</td><td class="n">' + (t.aro ? nf(t.aro, 2) : '<span class="dim">·</span>') + '</td><td class="n">' + (t.manual ? nf(t.manual, 2) : '<span class="dim">·</span>') + '</td></tr>').join('') + '</table></div></div>';
+    const nDias = new Set(G.cMol.map(r => r.dia)).size;
+    h += '<div class="tiles">' +
+      '<div class="tile"><b>' + nf(s.piezas, 0) + '</b><span>piezas moldeadas (' + nDias + ' día' + (nDias === 1 ? '' : 's') + ' con moldeo)</span></div>' +
+      '<div class="tile"><b>' + c.lista.length + '</b><span>insumos con consumo</span></div>' +
+      '<div class="tile"><b class="' + (s.piezasSin ? 'warn' : '') + '">' + nf(s.piezasSin, 0) + '</b><span>piezas moldeadas sin montantes en la ficha</span></div></div>';
+    h += '<div class="panel"><h2>Por insumo</h2><div class="tw"><table><tr><th>Insumo</th><th class="n">Consumo</th><th class="n">Moldeo</th><th class="n">Aros armados</th><th class="n">Manual</th><th class="n">Usos distintos</th></tr>' +
+      c.lista.map((t, i) => '<tr class="cl" onclick="insTog(' + i + ')"><td>' + (G.cAbierto.has(t.id) ? '▾' : '▸') + ' <b>' + E(t.nombre) + '</b></td><td class="n"><b>' + nf(t.tot, 2) + '</b> <span class="dim">' + E(t.unidad) + '</span></td><td class="n">' + (t.moldeo ? nf(t.moldeo, 2) : '<span class="dim">·</span>') + '</td><td class="n">' + (t.aro ? nf(t.aro, 2) : '<span class="dim">·</span>') + '</td><td class="n">' + (t.manual ? nf(t.manual, 2) : '<span class="dim">·</span>') + '</td><td class="n">' + t.det.size + '</td></tr>' +
+        (G.cAbierto.has(t.id) ? '<tr class="sub"><td colspan="6"><table><tr><th>Origen</th><th>Código</th><th>Pieza / aro / nota</th><th class="n">Moldeadas</th><th class="n">Consumo</th></tr>' +
+          [...t.det.values()].sort((a, b) => b.u - a.u).map(d => '<tr><td class="dim">' + E(d.origen) + '</td><td class="dim">' + E(d.codigo) + '</td><td>' + E(d.detalle) + '</td><td class="n">' + (d.cant == null ? '<span class="dim">·</span>' : nf(d.cant, 0)) + '</td><td class="n">' + nf(d.u, 2) + ' <span class="dim">' + E(t.unidad) + '</span></td></tr>').join('') + '</table></td></tr>' : '')).join('') + '</table></div></div>';
     const top = c.lista.slice(0, 14), resto = c.lista.slice(14);
-    h += '<div class="panel"><h2>Por día</h2><div class="tw"><table><tr><th>Día</th>' + top.map(t => '<th class="n">' + E(t.nombre) + '</th>').join('') + (resto.length ? '<th class="n">Otros</th>' : '') + '</tr>' +
-      c.dias.map(d => '<tr><td>' + fmtDia(d) + '</td>' + top.map(t => '<td class="n">' + (t.dias[d] ? nf(t.dias[d], 2) : '<span class="dim">·</span>') + '</td>').join('') + (resto.length ? '<td class="n">' + nf(resto.reduce((a, t) => a + (t.dias[d] || 0), 0), 2) + '</td>' : '') + '</tr>').join('') + '</table></div></div>';
-    return h;
+    h += '<details class="panel" data-v="dia"' + (G.cVer.dia ? ' open' : '') + ' ontoggle="insVer(this)"><summary><b>Por día</b> <span class="dim">· consumo de cada insumo, día por día</span></summary><div class="tw" style="margin-top:8px"><table><tr><th>Día</th>' + top.map(t => '<th class="n">' + E(t.nombre) + '</th>').join('') + (resto.length ? '<th class="n">Otros</th>' : '') + '</tr>' +
+      c.dias.map(d => '<tr><td>' + fmtDia(d) + '</td>' + top.map(t => '<td class="n">' + (t.dias[d] ? nf(t.dias[d], 2) : '<span class="dim">·</span>') + '</td>').join('') + (resto.length ? '<td class="n">' + nf(resto.reduce((a, t) => a + (t.dias[d] || 0), 0), 2) + '</td>' : '') + '</tr>').join('') + '</table></div></details>';
+    return h + vistaSin(s) + panelRecalc();
+  }
+  function vistaSin(s) {
+    if (!s.sin.length && !s.rev.length) return '';
+    const puedeMarcar = (() => { try { return puedeVer('moldeo_dia'); } catch (e) { return false; } })();
+    return '<details class="panel" data-v="sin"' + (G.cVer.sin ? ' open' : '') + ' ontoggle="insVer(this)"><summary class="warn"><b>Moldeado sin montantes, por revisar (' + s.sin.length + ' piezas)</b></summary><div class="dim" style="font-size:.78rem;margin:8px 0 6px">Su consumo de manguitos no está contado. Si la ficha está mal, cargá los montantes en SGA y volvé a subir el archivo de Artículos (después podés recalcular el consumo). Si la pieza realmente no lleva manguitos, marcala como revisada y no vuelve a aparecer.</div><div class="tw"><table><tr><th>Código</th><th>Pieza</th><th class="n">Moldeadas</th><th>Motivo</th><th></th></tr>' +
+      (s.sin.length ? '' : '<tr><td colspan="5" class="dim">Nada por revisar ✅</td></tr>') +
+      s.sin.slice(0, 40).map(x => '<tr><td class="dim">' + E(x.codigo) + '</td><td>' + E(x.detalle) + '</td><td class="n">' + nf(x.cant, 0) + '</td><td class="dim">' + E(x.motivo) + '</td><td>' + (puedeMarcar ? '<button class="btn" data-c="' + E(x.codigo) + '" onclick="insRev(this.dataset.c, true)">✔ Está bien, no lleva</button>' : '') + '</td></tr>').join('') + '</table></div>' +
+      (s.rev.length ? '<details style="margin-top:10px" data-v="rev"' + (G.cVer.rev ? ' open' : '') + ' ontoggle="insVer(this)"><summary class="dim">Ya revisadas: no llevan manguitos (' + s.rev.length + ')</summary><div class="tw" style="margin-top:6px"><table><tr><th>Código</th><th>Pieza</th><th class="n">Moldeadas</th><th></th></tr>' +
+        s.rev.map(x => '<tr><td class="dim">' + E(x.codigo) + '</td><td>' + E(x.detalle) + '</td><td class="n">' + nf(x.cant, 0) + '</td><td>' + (puedeMarcar ? '<button class="btn" data-c="' + E(x.codigo) + '" onclick="insRev(this.dataset.c, false)">Volver a mostrar</button>' : '') + '</td></tr>').join('') + '</table></div></details>' : '') + '</details>';
   }
 
   /* ---------------- insumos por aro ---------------- */
@@ -11222,7 +11276,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   function pintar() {
     const w = document.getElementById('ins-wrap'); if (!w) return;
     const tabs = [['stock', '🚦 Stock y alertas'], ['contar', '📋 Contar stock'], ['mov', '🔁 Ingresos y consumos'], ['cons', '📊 Consumo'], ['aros', '🔩 Insumos por aro']];
-    let h = '<div class="top"><h1>📦 Insumos</h1><div><button class="btn" onclick="insRefrescar()">↻ Actualizar</button> <button class="btn" onclick="insClose()">✕ Cerrar</button></div></div>' +
+    let h = '<div class="top"><h1>📦 Stock Almacén</h1><div><button class="btn" onclick="insRefrescar()">↻ Actualizar</button> <button class="btn" onclick="insClose()">✕ Cerrar</button></div></div>' +
       '<div class="tabs">' + tabs.map(t => '<button class="tab' + (G.tab === t[0] ? ' on' : '') + '" onclick="insTab(\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>';
     if (G.err) h += '<div class="panel bad">' + E(G.err) + '</div>';
     else if (G.loading && !G.ins) h += '<div class="dim" style="padding:14px">Cargando…</div>';
@@ -11356,7 +11410,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   function panelRecalc() {
     if (!puedeEd()) return '';
     const P = G.rPrev;
-    let h = '<div class="panel"><h2>🔄 Recalcular consumo de manguitos desde la Ficha de modelos</h2><div class="dim" style="font-size:.78rem;margin-bottom:8px">Si corregiste montantes en la ficha y querés corregir también lo ya moldeado, elegí desde qué fecha y mirá primero las diferencias. Solo se toca el consumo automático de moldeo de ese rango: los conteos, ingresos, consumos manuales y consumos de aros quedan como están. Si una pieza cambió de diseño en una fecha, recalculá solo desde esa fecha. Corregir consumos anteriores al último conteo cambia el historial pero no el stock actual.</div>' +
+    let h = '<details class="panel" data-v="rec"' + (G.cVer.rec ? ' open' : '') + ' ontoggle="insVer(this)"><summary><b>🔄 Recalcular consumo de manguitos desde la Ficha de modelos</b></summary><div class="dim" style="font-size:.78rem;margin:8px 0">Si corregiste montantes en la ficha y querés corregir también lo ya moldeado, elegí desde qué fecha y mirá primero las diferencias. Solo se toca el consumo automático de moldeo de ese rango: los conteos, ingresos, consumos manuales y consumos de aros quedan como están. Si una pieza cambió de diseño en una fecha, recalculá solo desde esa fecha. Corregir consumos anteriores al último conteo cambia el historial pero no el stock actual.</div>' +
       '<div class="bar"><label>Desde <input type="date" value="' + G.rDesde + '" max="' + hoy() + '" onchange="insRecalcFecha(\'d\',this.value)"></label><label>Hasta <input type="date" value="' + G.rHasta + '" max="' + hoy() + '" onchange="insRecalcFecha(\'h\',this.value)"></label><button class="btn" onclick="insRecalcPrev()">Ver diferencias</button></div>';
     if (P) {
       if (!P.length) h += '<div class="ok">Sin diferencias: lo anotado entre el ' + fmtDia(G.rRango[0]) + ' y el ' + fmtDia(G.rRango[1]) + ' coincide con la ficha actual.</div>';
@@ -11364,8 +11418,21 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
         P.map(x => '<tr><td><b>' + E(x.nombre) + '</b></td><td class="n">' + nf(x.actual, 2) + '</td><td class="n">' + nf(x.nuevo, 2) + '</td><td class="n ' + (Number(x.diferencia) < 0 ? 'bad' : 'ok') + '"><b>' + (Number(x.diferencia) > 0 ? '+' : '') + nf(x.diferencia, 2) + '</b> <span class="dim">' + E(x.unidad) + '</span></td><td class="n">' + nf(x.piezas_afectadas, 0) + '</td></tr>').join('') + '</table></div>' +
         '<div style="margin-top:10px"><button class="btn pri" onclick="insRecalcAplicar()">Aplicar recálculo (' + fmtDia(G.rRango[0]) + ' al ' + fmtDia(G.rRango[1]) + ')</button></div>';
     }
-    return h + '</div>';
+    return h + '</details>';
   }
+  window.insTog = i => { const t = G.cOrden[i]; if (!t) return; if (G.cAbierto.has(t.id)) G.cAbierto.delete(t.id); else G.cAbierto.add(t.id); pintar(); };
+  window.insVer = el => { G.cVer[el.dataset.v] = el.open; };
+  window.insRev = async (cod, ok) => {
+    try {
+      const { error } = await supabaseClient.rpc('articulos_sin_manguitos_marcar', { p_codigo: cod, p_ok: ok, p_nota: null });
+      if (error) throw error;
+      if (ok) G.rev.set(cod, { codigo: cod, nota: '' }); else G.rev.delete(cod);
+      pintar(); toast(ok ? 'Listo: esa pieza no vuelve a aparecer' : 'La pieza vuelve a aparecer en la lista');
+    } catch (e) {
+      const m = (e && e.message) || String(e);
+      toast(/articulos_sin_manguitos|schema cache|does not exist|Could not find/i.test(m) ? 'Falta correr el SQL 058 en Supabase.' : 'No se pudo guardar: ' + m, 'error');
+    }
+  };
   window.insRecalcFecha = (w, v) => { if (!v) return; if (w === 'd') G.rDesde = v; else G.rHasta = v; G.rPrev = null; pintar(); };
   window.insRecalcPrev = async () => {
     if (G.rDesde > G.rHasta) { toast('La fecha "Desde" no puede ser posterior a "Hasta"', 'error'); return; }
