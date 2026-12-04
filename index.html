@@ -110,7 +110,7 @@
     body.has-side.side-pinned .side-scrim { display: none; }
     body.has-side.side-pinned .side-burger, body.has-side.side-pinned .side-fab { display: none !important; }
     body.has-side.side-pinned .app-root { margin-left: 244px; }
-    body.has-side.side-pinned #cir-root, body.has-side.side-pinned #ven-root, body.has-side.side-pinned #pf-root, body.has-side.side-pinned #fm-root, body.has-side.side-pinned #mg-root { left: 244px !important; }
+    body.has-side.side-pinned #cir-root, body.has-side.side-pinned #ven-root, body.has-side.side-pinned #pf-root, body.has-side.side-pinned #fm-root, body.has-side.side-pinned #mg-root, body.has-side.side-pinned #ins-root { left: 244px !important; }
   }
   .logout-link { background: transparent; border: 1px solid #475569; color: #94a3b8; font-size: 0.72rem; padding: 5px 10px; border-radius: 6px; cursor: pointer; margin-left: 10px; }
   .logout-link:hover { color: #fff; border-color: var(--accent); }
@@ -2809,6 +2809,8 @@ const SECCIONES_DEF = [
   ['ventas', '💰 Ventas (montos: indicador de ventas)'],
   ['articulos', '📋 Artículos'],
   ['fichas_moldeo', '📇 Ficha de modelos (Artículos): ver área, partes, montantes y noyos de cada pieza'],
+  ['insumos', '📦 Insumos: ver stock, consumo y alertas de compra'],
+  ['insumos_editar', '📦 Insumos: contar stock, cargar ingresos y consumos, puntos de pedido e insumos de cada aro'],
 ];
 // Agrupa SECCIONES_DEF para mostrarlas por lugar real en el tablero (antes era una sola
 // lista plana y mezclaba, por ejemplo, "Moldeo por día" bajo el nombre "Terminación" aunque
@@ -2821,6 +2823,7 @@ const SECCIONES_GRUPOS = [
   { g: '🔧 Terminación', items: ['prog_terminacion', 'ter_stock', 'kan_z', 'ter_e1'] },
   { g: '🔩 Mecanizado', items: ['circuito', 'prog_mecanizado', 'mec_stock', 'kan_mec'] },
   { g: '📦 Kanban y Stock', items: ['kan_aros'] },
+  { g: '📦 Insumos', items: ['insumos', 'insumos_editar'] },
   { g: '📥 Cargas', items: ['cargar_remitos', 'conciliar_remitos', 'cargar_moldeo'] },
   { g: '🧾 Despacho', items: ['hojas_pesada'] },
   { g: '💰 Comercial', items: ['ventas'] },
@@ -2922,7 +2925,7 @@ function aplicarAccesoPedidos() {
   document.body.classList.toggle('sin-pedidos', !!it);
   const navPedidos = document.getElementById('nav-pedidos');
   if (navPedidos) navPedidos.style.display = it ? 'none' : '';
-  if (it && !document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on') && window.sideGo) {
+  if (it && !document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on, #ins-root.on') && window.sideGo) {
     try { window.sideGo(it.id); } catch (e) { console.error('Pantalla de inicio:', e); }
   }
 }
@@ -3117,6 +3120,13 @@ const SIDE_GROUPS = [
     { id: 'c_parte', ic: '✅', t: 'Listas para fundir y Terminación', sec: 'parte_fusion', run: () => window.pfOpen && window.pfOpen('seg') },
     { id: 'c_falta', ic: '⏳', t: 'Coladas que faltan completar', sec: 'parte_fusion', run: () => window.pfOpen && window.pfOpen('falta') },
   ] },
+  { id: 'ins', ic: '📦', nombre: 'Insumos', items: [
+    { id: 'ins_stock', ic: '🚦', t: 'Stock y alertas', sec: 'insumos', run: () => window.insOpen && window.insOpen('stock') },
+    { id: 'ins_contar', ic: '📋', t: 'Contar stock', sec: 'insumos_editar', run: () => window.insOpen && window.insOpen('contar') },
+    { id: 'ins_mov', ic: '🔁', t: 'Ingresos y consumos', sec: 'insumos', run: () => window.insOpen && window.insOpen('mov') },
+    { id: 'ins_cons', ic: '📊', t: 'Consumo de insumos', sec: 'insumos', run: () => window.insOpen && window.insOpen('cons') },
+    { id: 'ins_aros', ic: '🔩', t: 'Insumos por aro', sec: 'insumos', run: () => window.insOpen && window.insOpen('aros') },
+  ] },
   { id: 'kys', ic: '📦', nombre: 'Kanban y Stock', items: [
     { id: 'kys_aros', ic: '🔩', t: 'Aros por receta', sec: 'kan_aros', run: () => window.cirOpen('aros') },
   ] },
@@ -3179,7 +3189,7 @@ window.sideBuild = () => {
   sideApplyPin();
 };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('side-open')) sideToggle(false); });
-setInterval(() => document.body.classList.toggle('mod-open', !!document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on')), 400);   // pantallas a pantalla completa abiertas: botón flotante ☰ para abrir el menú
+setInterval(() => document.body.classList.toggle('mod-open', !!document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on, #ins-root.on')), 400);   // pantallas a pantalla completa abiertas: botón flotante ☰ para abrir el menú
 if (window.matchMedia) { try { window.matchMedia('(min-width: 901px)').addEventListener('change', sideApplyPin); } catch (e) { /* navegador viejo */ } }
 const PANTALLAS_APARTE = ['indicadores', 'rechazo', 'replanificar', 'sgadesap'];
 function irAPantalla(tipo) {
@@ -10895,6 +10905,470 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + filas.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     a.download = 'consumo_manguitos_' + G.desde + '_a_' + G.hasta + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   };
+})();
+</script>
+<script>
+/* ---- Insumos (v148): stock, consumo automático (moldeo + armado de aros), ingresos, puntos de pedido y alertas de compra (SQL 059). ---- */
+(function () {
+  const E = s => escHtml(s == null ? '' : String(s));
+  const nf = (v, d) => (v == null || v === '') ? '' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: d == null ? 1 : d });
+  const hoy = () => (typeof diaLocalStr === 'function') ? diaLocalStr() : new Date().toISOString().slice(0, 10);
+  const sumDias = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const fmtDia = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
+  const num = s => { if (s == null) return null; const t = String(s).trim().replace(',', '.'); if (t === '') return null; const v = Number(t); return isNaN(v) ? NaN : v; };
+  const toast = (m, t) => { if (typeof showToast === 'function') showToast(m, t); else console.log(m); };
+  const SIN_SQL = 'Falta correr el SQL 059 en Supabase (Insumos).';
+  const ESTADOS = {
+    rojo: ['🔴 Pedir', 'bad'], amarillo: ['🟡 Por agotarse', 'warn'], verde: ['🟢 OK', 'ok'],
+    sin_contar: ['⚪ Sin contar', 'dim'], sin_punto: ['⚪ Sin punto de pedido', 'dim']
+  };
+  const ORD_ESTADO = { rojo: 0, amarillo: 1, sin_contar: 2, sin_punto: 3, verde: 4 };
+  const TIPOS = { conteo: 'Conteo', ingreso: 'Ingreso', consumo_manual: 'Consumo manual', consumo_moldeo: 'Moldeo', consumo_aro: 'Aro armado' };
+  const G = {
+    tab: 'stock', ins: null, byId: new Map(), err: null, loading: false, rojos: 0,
+    q: '', fil: 'todos', rubro: '', inact: false, ed: null,
+    cont: {}, contDia: hoy(), contQ: '', contSolo: false,
+    mov: null, movFil: '', movLoading: false,
+    cDesde: hoy().slice(0, 8) + '01', cHasta: hoy(), cons: null, consLoading: false, cAbierto: new Set(), cOrden: [],
+    rec: null, recLoading: false, recQ: '', recFil: 'todos', recAb: null, recEd: null, bulk: '', bulkRes: null
+  };
+
+  const CSS = [
+    '#ins-root{position:fixed;inset:0;background:#0f172a;color:#e2e8f0;z-index:60;overflow:auto;display:none;font-size:14px;line-height:1.45;--card:#1e293b;--line:#334155;--dim:#94a3b8;--acc:#f97316;--ok:#34d399;--warn:#fbbf24;--bad:#f87171}',
+    '#ins-root.on{display:block}#ins-root *{box-sizing:border-box}',
+    '#ins-root .wrap{max-width:1180px;margin:0 auto;padding:14px 16px 60px}',
+    '#ins-root h1{font-size:1.15rem;margin:0}#ins-root h2{font-size:.95rem;margin:0 0 8px}',
+    '#ins-root .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}',
+    '#ins-root button,#ins-root input,#ins-root select,#ins-root textarea{font:inherit}',
+    '#ins-root .btn{background:var(--card);border:1px solid var(--line);color:#e2e8f0;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:.85rem}',
+    '#ins-root .btn.pri{background:var(--acc);color:#0f172a;border-color:var(--acc);font-weight:700}',
+    '#ins-root .btn:disabled{opacity:.5;cursor:default}',
+    '#ins-root .chip{background:var(--card);border:1px solid var(--line);color:#e2e8f0;padding:6px 11px;border-radius:999px;cursor:pointer;font-size:.8rem}',
+    '#ins-root .chip.on{background:var(--acc);color:#0f172a;border-color:var(--acc);font-weight:700}',
+    '#ins-root .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;border-bottom:1px solid var(--line);padding-bottom:8px}',
+    '#ins-root .tab{background:transparent;border:1px solid transparent;color:var(--dim);padding:7px 12px;border-radius:8px;cursor:pointer;font-size:.86rem}',
+    '#ins-root .tab.on{background:var(--card);border-color:var(--line);color:#fff;font-weight:700}',
+    '#ins-root .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}',
+    '#ins-root .bar label,#ins-root .fld label{font-size:.78rem;color:var(--dim)}',
+    '#ins-root input,#ins-root select,#ins-root textarea{background:#0f172a;color:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:100%}',
+    '#ins-root .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}',
+    '#ins-root .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}',
+    '#ins-root .tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}',
+    '#ins-root .tile b{display:block;font-size:1.3rem}#ins-root .tile span{font-size:.74rem;color:var(--dim)}',
+    '#ins-root .tw{overflow-x:auto}',
+    '#ins-root table{border-collapse:collapse;width:100%;font-size:.82rem}',
+    '#ins-root th{text-align:left;font-size:.7rem;color:var(--dim);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}',
+    '#ins-root td{padding:6px 8px;border-bottom:1px solid #243247;vertical-align:middle}',
+    '#ins-root td.n,#ins-root th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}',
+    '#ins-root tr.cl{cursor:pointer}#ins-root tr.cl:hover td{background:#243247}',
+    '#ins-root tr.sub td{background:#162033;font-size:.78rem}',
+    '#ins-root tr.anul td{opacity:.45;text-decoration:line-through}',
+    '#ins-root .dim{color:var(--dim)}#ins-root .bad{color:var(--bad)}#ins-root .warn{color:var(--warn)}#ins-root .ok{color:var(--ok)}',
+    '#ins-root .alerta{background:#3b1d1d;border:1px solid #7f1d1d;border-radius:10px;padding:10px 14px;margin-bottom:12px}',
+    '#ins-root .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}',
+    '#ins-root .fld{display:flex;flex-direction:column;gap:3px}',
+    '#ins-root .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:5;display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto}',
+    '#ins-root .modal>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:560px;width:100%}',
+    '#ins-root .cin{width:110px;text-align:right}',
+    '@media (max-width:640px){#ins-root .wrap{padding:10px 10px 50px}}'
+  ].join('\n');
+
+  function ensureDom() {
+    if (document.getElementById('ins-root')) return;
+    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    const r = document.createElement('div'); r.id = 'ins-root'; r.innerHTML = '<div class="wrap" id="ins-wrap"></div>'; document.body.appendChild(r);
+  }
+  const puede = () => { try { return typeof puedeVer === 'function' && puedeVer('insumos'); } catch (e) { return false; } };
+  const puedeEd = () => { try { return typeof puedeVer === 'function' && puedeVer('insumos_editar'); } catch (e) { return false; } };
+  const errSql = e => { const m = (e && e.message) || String(e); return /ins_stock_v|ins_movimientos|ins_receta|ins_insumos|schema cache|does not exist|Could not find/i.test(m) ? SIN_SQL : m; };
+
+  async function rpc(fn, args, ok) {
+    const { data, error } = await supabaseClient.rpc(fn, args);
+    if (error) { toast(errSql(error), 'error'); return null; }
+    if (ok) toast(ok);
+    return { data };
+  }
+  async function pedirTodo(tabla, cols, fn) {
+    const rows = [];
+    for (let d = 0; ; d += 1000) {
+      let q = supabaseClient.from(tabla).select(cols);
+      if (fn) q = fn(q);
+      const { data, error } = await q.range(d, d + 999);
+      if (error) throw error;
+      rows.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
+    return rows;
+  }
+
+  /* ---------------- stock ---------------- */
+  async function cargarStock() {
+    G.loading = true; G.err = null; pintar();
+    try {
+      const rows = await pedirTodo('ins_stock_v', '*', q => q.order('id'));
+      G.ins = rows; G.byId = new Map(rows.map(r => [r.id, r]));
+      G.rojos = rows.filter(r => r.activo && r.estado === 'rojo').length;
+    } catch (e) { G.err = errSql(e); G.ins = null; }
+    G.loading = false; pintar();
+  }
+  function activos() { return (G.ins || []).filter(r => r.activo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')); }
+  function filtrarStock() {
+    const q = G.q.trim().toLowerCase();
+    return (G.ins || []).filter(r => (G.inact || r.activo) &&
+      (G.fil === 'todos' || r.estado === G.fil) && (!G.rubro || (r.rubro || '') === G.rubro) &&
+      (!q || (r.nombre + ' ' + (r.rubro || '') + ' ' + (r.proveedor || '')).toLowerCase().includes(q)))
+      .sort((a, b) => (ORD_ESTADO[a.estado] - ORD_ESTADO[b.estado]) || a.nombre.localeCompare(b.nombre, 'es'));
+  }
+  function listaStock() {
+    const rows = filtrarStock();
+    if (!rows.length) return '<div class="dim" style="padding:12px">No hay insumos con ese filtro.</div>';
+    return '<div class="tw"><table><tr><th>Insumo</th><th class="n">Stock</th><th class="n">Punto de pedido</th><th class="n">Consumo 30 d</th><th class="n">Cobertura</th><th>Estado</th><th class="n">Sugerido pedir</th><th></th></tr>' +
+      rows.map(r => {
+        const es = ESTADOS[r.estado] || ['', 'dim'];
+        const corta = r.cobertura_dias != null && r.plazo_dias != null && Number(r.cobertura_dias) < Number(r.plazo_dias);
+        return '<tr' + (r.activo ? '' : ' class="anul"') + '><td><b>' + E(r.nombre) + '</b><div class="dim" style="font-size:.72rem">' + E([r.rubro, r.proveedor].filter(Boolean).join(' · ')) + '</div></td>' +
+          '<td class="n">' + (r.stock == null ? '<span class="dim">—</span>' : '<b class="' + (Number(r.stock) < 0 ? 'bad' : '') + '">' + nf(r.stock, 2) + '</b> <span class="dim">' + E(r.unidad) + '</span>') + '</td>' +
+          '<td class="n">' + (r.punto_pedido == null ? '<span class="dim">—</span>' : nf(r.punto_pedido, 2)) + '</td>' +
+          '<td class="n">' + (Number(r.consumo_30d) ? nf(r.consumo_30d, 1) : '<span class="dim">0</span>') + '</td>' +
+          '<td class="n ' + (corta ? 'warn' : '') + '" title="' + (corta ? 'Alcanza menos que el plazo de entrega (' + r.plazo_dias + ' d)' : '') + '">' + (r.cobertura_dias == null ? '<span class="dim">—</span>' : nf(r.cobertura_dias, 0) + ' d' + (corta ? ' ⚠' : '')) + '</td>' +
+          '<td class="' + es[1] + '">' + es[0] + '</td>' +
+          '<td class="n">' + (r.sugerido_pedir != null ? '<b>' + nf(r.sugerido_pedir, 2) + '</b> <span class="dim">' + E(r.unidad) + '</span>' : '') + '</td>' +
+          '<td>' + (puedeEd() ? '<button class="btn" onclick="insEdit(' + r.id + ')">✏️</button>' : '') + '</td></tr>';
+      }).join('') + '</table></div>';
+  }
+  function vistaStock() {
+    if (!G.ins) return '';
+    const act = G.ins.filter(r => r.activo), c = k => act.filter(r => r.estado === k).length;
+    const rojos = act.filter(r => r.estado === 'rojo').sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    const rubros = [...new Set(act.map(r => r.rubro).filter(Boolean))].sort();
+    let h = '';
+    if (rojos.length) h += '<div class="alerta"><b class="bad">🔴 ' + rojos.length + ' insumo' + (rojos.length === 1 ? '' : 's') + ' para pedir</b> <button class="btn" style="float:right" onclick="insCopiar()">📋 Copiar lista de compra</button><div style="font-size:.82rem;margin-top:6px">' +
+      rojos.map(r => E(r.nombre) + ': pedir <b>' + nf(r.sugerido_pedir, 2) + ' ' + E(r.unidad) + '</b> <span class="dim">(stock ' + nf(r.stock, 2) + ', punto ' + nf(r.punto_pedido, 2) + ')</span>').join('<br>') + '</div></div>';
+    h += '<div class="tiles">' +
+      '<div class="tile"><b>' + act.length + '</b><span>insumos activos</span></div>' +
+      '<div class="tile"><b class="' + (c('rojo') ? 'bad' : '') + '">' + c('rojo') + '</b><span>🔴 para pedir</span></div>' +
+      '<div class="tile"><b class="' + (c('amarillo') ? 'warn' : '') + '">' + c('amarillo') + '</b><span>🟡 por agotarse</span></div>' +
+      '<div class="tile"><b>' + c('sin_contar') + '</b><span>sin contar</span></div>' +
+      '<div class="tile"><b>' + c('sin_punto') + '</b><span>sin punto de pedido</span></div></div>';
+    h += '<div class="bar"><input id="ins-q" type="search" placeholder="Buscar insumo, rubro o proveedor" value="' + E(G.q) + '" oninput="insBuscar(this.value)" style="min-width:230px">' +
+      [['todos', 'Todos'], ['rojo', '🔴 Pedir'], ['amarillo', '🟡 Por agotarse'], ['sin_contar', 'Sin contar'], ['sin_punto', 'Sin punto'], ['verde', '🟢 OK']].map(f => '<button class="chip' + (G.fil === f[0] ? ' on' : '') + '" onclick="insFil(\'' + f[0] + '\')">' + f[1] + '</button>').join('') +
+      (rubros.length ? '<select onchange="insRubro(this.value)"><option value="">Todos los rubros</option>' + rubros.map(r => '<option' + (G.rubro === r ? ' selected' : '') + '>' + E(r) + '</option>').join('') + '</select>' : '') +
+      '<label><input type="checkbox"' + (G.inact ? ' checked' : '') + ' onchange="insInact(this.checked)"> ver inactivos</label>' +
+      (puedeEd() ? '<button class="btn pri" onclick="insEdit(0)" style="margin-left:auto">＋ Nuevo insumo</button>' : '') + '</div>';
+    h += '<div class="panel" id="ins-lista">' + listaStock() + '</div>';
+    h += '<div class="dim" style="font-size:.76rem">Punto de pedido: cuando el stock llega a ese valor sale la alerta 🔴 (🟡 hasta 1,5 veces el punto). Sugerido a pedir = el doble del punto menos el stock, redondeado al lote de compra. Cobertura = stock ÷ consumo diario de los últimos 30 días.</div>';
+    return h;
+  }
+  function modalEdit() {
+    const r = G.ed; if (!r) return '';
+    const f = (id, lab, val, extra) => '<div class="fld"><label>' + lab + '</label><input id="ins-e-' + id + '" value="' + E(val == null ? '' : val) + '" ' + (extra || '') + '></div>';
+    return '<div class="modal"><div><h2>' + (r.id ? 'Editar insumo' : 'Nuevo insumo') + '</h2><div class="grid">' +
+      f('nombre', 'Nombre', r.nombre) + f('unidad', 'Unidad (u., kg, m, l…)', r.unidad || 'u.') + f('rubro', 'Rubro', r.rubro) + f('proveedor', 'Proveedor', r.proveedor) +
+      f('punto', 'Punto de pedido', r.punto_pedido, 'inputmode="decimal"') + f('lote', 'Lote de compra (múltiplo)', r.lote_compra, 'inputmode="decimal"') + f('plazo', 'Plazo de entrega (días)', r.plazo_dias, 'inputmode="numeric"') +
+      '</div><label style="display:block;margin-top:10px"><input type="checkbox" id="ins-e-activo"' + (r.activo === false ? '' : ' checked') + '> Activo</label>' +
+      '<div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="insEditCerrar()">Cancelar</button><button class="btn pri" onclick="insEditGuardar()">Guardar</button></div></div></div>';
+  }
+
+  /* ---------------- contar ---------------- */
+  function listaContar() {
+    const q = G.contQ.trim().toLowerCase();
+    const rows = activos().filter(r => (!G.contSolo || r.stock == null) && (!q || (r.nombre + ' ' + (r.rubro || '')).toLowerCase().includes(q)));
+    if (!rows.length) return '<div class="dim" style="padding:12px">No hay insumos para contar. Cargalos desde "Stock y alertas" con ＋ Nuevo insumo.</div>';
+    return '<div class="tw"><table><tr><th>Insumo</th><th class="n">Stock actual</th><th>Último conteo</th><th class="n">Cantidad contada</th></tr>' +
+      rows.map(r => '<tr><td><b>' + E(r.nombre) + '</b><div class="dim" style="font-size:.72rem">' + E(r.rubro || '') + '</div></td><td class="n">' + (r.stock == null ? '<span class="dim">sin contar</span>' : nf(r.stock, 2) + ' ' + E(r.unidad)) + '</td><td class="dim">' + fmtDia(r.conteo_dia) + '</td>' +
+        '<td class="n"><input class="cin" inputmode="decimal" placeholder="' + E(r.unidad) + '" value="' + E(G.cont[r.id] == null ? '' : G.cont[r.id]) + '" oninput="insContar(' + r.id + ',this.value)"></td></tr>').join('') + '</table></div>';
+  }
+  function vistaContar() {
+    if (!G.ins) return '';
+    if (!puedeEd()) return '<div class="panel dim">No tenés permiso para cargar conteos (Usuarios y permisos > Insumos: cargar y editar).</div>';
+    const n = Object.keys(G.cont).filter(k => G.cont[k] !== '').length;
+    return '<div class="dim" style="font-size:.8rem;margin-bottom:10px">Cargá la cantidad que hay físicamente de cada insumo. Solo se anotan los que completes; el stock pasa a ser lo contado y desde ahí se van sumando ingresos y restando consumos.</div>' +
+      '<div class="bar"><label>Fecha del conteo <input type="date" value="' + G.contDia + '" max="' + hoy() + '" onchange="insContarDia(this.value)"></label>' +
+      '<input type="search" placeholder="Buscar insumo" value="' + E(G.contQ) + '" oninput="insContarQ(this.value)">' +
+      '<label><input type="checkbox"' + (G.contSolo ? ' checked' : '') + ' onchange="insContarSolo(this.checked)"> solo los sin contar</label>' +
+      '<span class="dim" id="ins-cn" style="margin-left:auto">' + n + ' completado' + (n === 1 ? '' : 's') + '</span><button class="btn pri" onclick="insContarGuardar()">💾 Guardar conteo</button></div>' +
+      '<div class="panel" id="ins-clista">' + listaContar() + '</div>';
+  }
+
+  /* ---------------- movimientos ---------------- */
+  async function cargarMov() {
+    G.movLoading = true; pintar();
+    try {
+      let q = supabaseClient.from('ins_movimientos').select('id,insumo_id,tipo,cantidad,dia,nota,anulado').order('dia', { ascending: false }).order('id', { ascending: false }).limit(200);
+      if (G.movFil) q = q.eq('insumo_id', Number(G.movFil));
+      const { data, error } = await q; if (error) throw error;
+      G.mov = data || [];
+    } catch (e) { G.err = errSql(e); G.mov = null; }
+    G.movLoading = false; pintar();
+  }
+  function vistaMov() {
+    if (!G.ins) return '';
+    const opts = activos().map(r => '<option value="' + r.id + '">' + E(r.nombre) + ' (' + E(r.unidad) + ')</option>').join('');
+    let h = '';
+    if (puedeEd()) h += '<div class="panel"><h2>Cargar ingreso o consumo</h2><div class="grid">' +
+      '<div class="fld"><label>Insumo</label><select id="ins-m-ins"><option value="">Elegí…</option>' + opts + '</select></div>' +
+      '<div class="fld"><label>Tipo</label><select id="ins-m-tipo"><option value="ingreso">Ingreso (compra recibida)</option><option value="consumo_manual">Consumo / baja manual</option></select></div>' +
+      '<div class="fld"><label>Cantidad</label><input id="ins-m-cant" inputmode="decimal"></div>' +
+      '<div class="fld"><label>Fecha</label><input id="ins-m-dia" type="date" value="' + hoy() + '" max="' + hoy() + '"></div>' +
+      '<div class="fld" style="grid-column:span 2"><label>Nota (remito, proveedor, motivo…)</label><input id="ins-m-nota"></div></div>' +
+      '<div style="margin-top:10px"><button class="btn pri" onclick="insMovGuardar()">Guardar</button></div></div>';
+    h += '<div class="bar"><h2 style="margin:0">Últimos movimientos</h2><select onchange="insMovFil(this.value)"><option value="">Todos los insumos</option>' + (G.ins || []).slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(r => '<option value="' + r.id + '"' + (String(G.movFil) === String(r.id) ? ' selected' : '') + '>' + E(r.nombre) + '</option>').join('') + '</select></div>';
+    if (G.movLoading && !G.mov) h += '<div class="dim">Cargando…</div>';
+    else if (G.mov) h += '<div class="panel"><div class="tw"><table><tr><th>Fecha</th><th>Insumo</th><th>Tipo</th><th class="n">Cantidad</th><th>Nota</th><th></th></tr>' +
+      (G.mov.length ? G.mov.map(m => { const r = G.byId.get(m.insumo_id) || {}; const q = Number(m.cantidad);
+        return '<tr' + (m.anulado ? ' class="anul"' : '') + '><td>' + fmtDia(m.dia) + '</td><td>' + E(r.nombre || m.insumo_id) + '</td><td>' + (TIPOS[m.tipo] || m.tipo) + '</td>' +
+          '<td class="n ' + (m.tipo === 'conteo' ? '' : q < 0 ? 'bad' : 'ok') + '">' + (m.tipo === 'conteo' ? '= ' : q > 0 ? '+' : '') + nf(q, 2) + ' <span class="dim">' + E(r.unidad || '') + '</span></td><td class="dim">' + E(m.nota || '') + '</td>' +
+          '<td>' + (!m.anulado && puedeEd() && ['conteo', 'ingreso', 'consumo_manual'].includes(m.tipo) ? '<button class="btn" onclick="insAnular(' + m.id + ')">Anular</button>' : '') + '</td></tr>'; }).join('') : '<tr><td colspan="6" class="dim">Sin movimientos.</td></tr>') + '</table></div></div>';
+    return h;
+  }
+
+  /* ---------------- consumo ---------------- */
+  async function cargarCons() {
+    G.consLoading = true; pintar();
+    try {
+      G.cons = await pedirTodo('ins_movimientos', 'insumo_id,tipo,cantidad,dia', q => q.like('tipo', 'consumo%').eq('anulado', false).gte('dia', G.cDesde).lte('dia', G.cHasta).order('id'));
+    } catch (e) { G.err = errSql(e); G.cons = null; }
+    G.consLoading = false; pintar();
+  }
+  function calcCons() {
+    const m = new Map();
+    G.cons.forEach(x => {
+      const r = G.byId.get(x.insumo_id) || { nombre: String(x.insumo_id), unidad: '' }, q = -Number(x.cantidad);
+      const t = m.get(x.insumo_id) || { id: x.insumo_id, nombre: r.nombre, unidad: r.unidad, tot: 0, moldeo: 0, aro: 0, manual: 0, dias: {} };
+      t.tot += q; t.dias[x.dia] = (t.dias[x.dia] || 0) + q;
+      if (x.tipo === 'consumo_moldeo') t.moldeo += q; else if (x.tipo === 'consumo_aro') t.aro += q; else t.manual += q;
+      m.set(x.insumo_id, t);
+    });
+    const lista = [...m.values()].filter(t => t.tot !== 0).sort((a, b) => b.tot - a.tot);
+    return { lista, dias: [...new Set(G.cons.map(x => x.dia))].sort() };
+  }
+  function vistaCons() {
+    let h = '<div class="bar"><button class="chip" onclick="insRango(0)">Hoy</button><button class="chip" onclick="insRango(6)">7 días</button><button class="chip" onclick="insRango(29)">30 días</button><button class="chip" onclick="insRango(-1)">Este mes</button>' +
+      '<label>Desde <input type="date" id="ins-cd" value="' + G.cDesde + '" max="' + hoy() + '" onchange="insFechas()"></label><label>Hasta <input type="date" id="ins-ch" value="' + G.cHasta + '" max="' + hoy() + '" onchange="insFechas()"></label>' +
+      '<button class="btn" style="margin-left:auto" onclick="insCsv()"' + (G.cons && G.cons.length ? '' : ' disabled') + '>⬇️ Descargar CSV</button></div>';
+    if (G.consLoading && !G.cons) return h + '<div class="dim">Calculando…</div>';
+    if (!G.cons) return h;
+    if (!G.cons.length) return h + '<div class="panel dim">No hay consumos registrados entre esas fechas. El consumo de manguitos y de aros se anota solo al moldear / armar; los que ya estaban moldeados se cargaron al correr el SQL 059.</div>';
+    const c = calcCons(); G.cOrden = c.lista;
+    h += '<div class="panel"><h2>Por insumo</h2><div class="tw"><table><tr><th>Insumo</th><th class="n">Total</th><th class="n">Moldeo</th><th class="n">Aros armados</th><th class="n">Manual</th></tr>' +
+      c.lista.map(t => '<tr><td><b>' + E(t.nombre) + '</b></td><td class="n"><b>' + nf(t.tot, 2) + '</b> <span class="dim">' + E(t.unidad) + '</span></td><td class="n">' + (t.moldeo ? nf(t.moldeo, 2) : '<span class="dim">·</span>') + '</td><td class="n">' + (t.aro ? nf(t.aro, 2) : '<span class="dim">·</span>') + '</td><td class="n">' + (t.manual ? nf(t.manual, 2) : '<span class="dim">·</span>') + '</td></tr>').join('') + '</table></div></div>';
+    const top = c.lista.slice(0, 14), resto = c.lista.slice(14);
+    h += '<div class="panel"><h2>Por día</h2><div class="tw"><table><tr><th>Día</th>' + top.map(t => '<th class="n">' + E(t.nombre) + '</th>').join('') + (resto.length ? '<th class="n">Otros</th>' : '') + '</tr>' +
+      c.dias.map(d => '<tr><td>' + fmtDia(d) + '</td>' + top.map(t => '<td class="n">' + (t.dias[d] ? nf(t.dias[d], 2) : '<span class="dim">·</span>') + '</td>').join('') + (resto.length ? '<td class="n">' + nf(resto.reduce((a, t) => a + (t.dias[d] || 0), 0), 2) + '</td>' : '') + '</tr>').join('') + '</table></div></div>';
+    return h;
+  }
+
+  /* ---------------- insumos por aro ---------------- */
+  async function cargarRec() {
+    G.recLoading = true; pintar();
+    try {
+      const recetas = await pedirTodo('mec_recetas', 'id,nombre,macho,hembra,salida', q => q.order('id'));
+      const items = await pedirTodo('ins_receta_aro', 'receta_id,insumo_id,cantidad', q => q.order('receta_id'));
+      const sin = await pedirTodo('ins_aro_sin_insumos', 'receta_id', q => q.order('receta_id'));
+      const porRec = new Map(); items.forEach(i => { const a = porRec.get(i.receta_id) || []; a.push({ insumo_id: i.insumo_id, cantidad: Number(i.cantidad) }); porRec.set(i.receta_id, a); });
+      const armados = new Map();
+      try {
+        const mm = await pedirTodo('mec_movimientos', 'codigo,cantidad,plan_id', q => q.in('motivo', ['aro armado', 'aro armado fuera de plan']).eq('ubicacion', 'kanban').eq('deshecho', false).gte('dia', sumDias(hoy(), -29)).order('id'));
+        const ids = [...new Set(mm.map(x => x.plan_id).filter(x => x != null))], planRec = new Map();
+        for (let i = 0; i < ids.length; i += 150) { const { data } = await supabaseClient.from('mec_planes').select('id,receta').in('id', ids.slice(i, i + 150)); (data || []).forEach(p => planRec.set(p.id, p.receta)); }
+        const porSalida = new Map(recetas.map(r => [r.salida, r.id]));
+        mm.forEach(x => { const rid = x.plan_id != null ? planRec.get(x.plan_id) : porSalida.get(x.codigo); if (rid) armados.set(rid, (armados.get(rid) || 0) + Number(x.cantidad)); });
+      } catch (e) { /* los armados de 30 días son solo informativos */ }
+      G.rec = { recetas, porRec, sin: new Set(sin.map(s => s.receta_id)), armados };
+    } catch (e) { G.err = errSql(e); G.rec = null; }
+    G.recLoading = false; pintar();
+  }
+  const nomRec = r => r.nombre || r.salida || r.id;
+  function vistaAros() {
+    if (!G.ins) return '';
+    let h = '<div class="dim" style="font-size:.8rem;margin-bottom:10px">Cargá qué insumos lleva cada aro y la cantidad <b>por aro armado</b>. Cada vez que se arme un aro (con OT o fuera de OT) se descuenta solo del stock; si se deshace el armado, se devuelve. Lo ya armado antes de cargar la receta no se toca.</div>';
+    if (G.recLoading && !G.rec) return h + '<div class="dim">Cargando…</div>';
+    if (!G.rec) return h;
+    const R = G.rec, q = G.recQ.trim().toLowerCase();
+    const estado = r => R.porRec.has(r.id) ? 'con' : R.sin.has(r.id) ? 'no' : 'sin';
+    const rows = R.recetas.filter(r => (G.recFil === 'todos' || (G.recFil === 'sin' ? estado(r) === 'sin' : estado(r) === 'con')) && (!q || (r.id + ' ' + nomRec(r) + ' ' + (r.salida || '')).toLowerCase().includes(q)))
+      .sort((a, b) => (R.armados.get(b.id) || 0) - (R.armados.get(a.id) || 0) || nomRec(a).localeCompare(nomRec(b), 'es'));
+    const nSin = R.recetas.filter(r => estado(r) === 'sin').length;
+    h += '<div class="bar"><input type="search" placeholder="Buscar aro" value="' + E(G.recQ) + '" oninput="insRecBuscar(this.value)">' +
+      [['todos', 'Todos (' + R.recetas.length + ')'], ['sin', 'Sin insumos cargados (' + nSin + ')'], ['con', 'Con insumos']].map(f => '<button class="chip' + (G.recFil === f[0] ? ' on' : '') + '" onclick="insRecFil(\'' + f[0] + '\')">' + f[1] + '</button>').join('') + '</div>';
+    h += '<div class="panel" id="ins-rlista"><div class="tw"><table><tr><th>Aro</th><th class="n">Armados 30 d</th><th>Insumos</th></tr>' +
+      (rows.length ? rows.map(r => {
+        const e = estado(r), ab = G.recAb === r.id;
+        let t = '<tr class="cl" onclick="insRecAbrir(\'' + E(r.id).replace(/'/g, '&#39;') + '\')"><td>' + (ab ? '▾' : '▸') + ' <b>' + E(nomRec(r)) + '</b> <span class="dim">' + E(r.salida || '') + '</span></td><td class="n">' + nf(R.armados.get(r.id) || 0, 0) + '</td><td>' +
+          (e === 'con' ? '<span class="ok">' + R.porRec.get(r.id).length + ' insumo' + (R.porRec.get(r.id).length === 1 ? '' : 's') + '</span>' : e === 'no' ? '<span class="dim">✔ no lleva</span>' : '<span class="warn">sin cargar</span>') + '</td></tr>';
+        if (ab) t += '<tr class="sub"><td colspan="3">' + editorAro(r) + '</td></tr>';
+        return t;
+      }).join('') : '<tr><td colspan="3" class="dim">No hay aros con ese filtro.</td></tr>') + '</table></div></div>';
+    if (puedeEd()) h += '<div class="panel"><h2>Cargar desde un archivo o pegando filas</h2><div class="dim" style="font-size:.78rem;margin-bottom:6px">Una fila por insumo de cada aro, separadas por tabulación o punto y coma: <b>aro ; insumo ; unidad ; cantidad por aro</b> (la unidad es opcional). El aro puede ser el nombre, el código de salida o el id. Los insumos que no existan se crean.</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input type="file" accept=".csv,.txt,.tsv" onchange="insBulkArchivo(this)"></div>' +
+      '<textarea id="ins-bulk" rows="6" style="width:100%" placeholder="Aro A;Pegamento;kg;0,1" oninput="G_bulk(this.value)">' + E(G.bulk) + '</textarea>' +
+      '<div style="margin-top:8px"><button class="btn pri" onclick="insBulkCargar()">Cargar insumos de aros</button></div>' +
+      (G.bulkRes ? '<div style="margin-top:8px;font-size:.82rem">' + E(G.bulkRes) + '</div>' : '') + '</div>';
+    return h;
+  }
+  function editorAro(r) {
+    const ed = G.recEd || [], opts = activos().map(i => '<option value="' + i.id + '">' + E(i.nombre) + ' (' + E(i.unidad) + ')</option>').join('');
+    if (!puedeEd()) return '<span class="dim">Solo lectura.</span>' + ed.map(it => { const i = G.byId.get(it.insumo_id) || {}; return '<div>' + E(i.nombre) + ': ' + nf(it.cantidad, 3) + ' ' + E(i.unidad || '') + '</div>'; }).join('');
+    return '<div onclick="event.stopPropagation()">' + (ed.length ? ed.map((it, k) => '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><select onchange="insRecSet(' + k + ',\'i\',this.value)"><option value="">Elegí insumo…</option>' +
+      activos().map(i => '<option value="' + i.id + '"' + (Number(it.insumo_id) === i.id ? ' selected' : '') + '>' + E(i.nombre) + ' (' + E(i.unidad) + ')</option>').join('') + '</select>' +
+      '<input class="cin" inputmode="decimal" placeholder="por aro" value="' + E(it.cantidad == null || it.cantidad === '' ? '' : it.cantidad) + '" oninput="insRecSet(' + k + ',\'c\',this.value)"><button class="btn" onclick="insRecQuitar(' + k + ')">✕</button></div>').join('') : '<div class="dim" style="margin-bottom:6px">Este aro todavía no tiene insumos.</div>') +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="insRecAgregar()">＋ Agregar insumo</button><button class="btn pri" onclick="insRecGuardar()">💾 Guardar</button>' +
+      '<button class="btn" onclick="insRecNoLleva(' + (G.rec.sin.has(r.id) ? 'false' : 'true') + ')">' + (G.rec.sin.has(r.id) ? 'Volver a mostrar como sin cargar' : '✔ Este aro no lleva insumos') + '</button></div></div>';
+  }
+
+  /* ---------------- pantalla ---------------- */
+  function pintar() {
+    const w = document.getElementById('ins-wrap'); if (!w) return;
+    const tabs = [['stock', '🚦 Stock y alertas'], ['contar', '📋 Contar stock'], ['mov', '🔁 Ingresos y consumos'], ['cons', '📊 Consumo'], ['aros', '🔩 Insumos por aro']];
+    let h = '<div class="top"><h1>📦 Insumos</h1><div><button class="btn" onclick="insRefrescar()">↻ Actualizar</button> <button class="btn" onclick="insClose()">✕ Cerrar</button></div></div>' +
+      '<div class="tabs">' + tabs.map(t => '<button class="tab' + (G.tab === t[0] ? ' on' : '') + '" onclick="insTab(\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>';
+    if (G.err) h += '<div class="panel bad">' + E(G.err) + '</div>';
+    else if (G.loading && !G.ins) h += '<div class="dim" style="padding:14px">Cargando…</div>';
+    else if (G.ins) h += G.tab === 'stock' ? vistaStock() : G.tab === 'contar' ? vistaContar() : G.tab === 'mov' ? vistaMov() : G.tab === 'cons' ? vistaCons() : vistaAros();
+    h += modalEdit();
+    const sc = document.getElementById('ins-root').scrollTop;
+    w.innerHTML = h; document.getElementById('ins-root').scrollTop = sc;
+  }
+  const entrar = () => {
+    if (G.tab === 'mov' && !G.mov && !G.movLoading) cargarMov();
+    if (G.tab === 'cons' && !G.cons && !G.consLoading) cargarCons();
+    if (G.tab === 'aros' && !G.rec && !G.recLoading) cargarRec();
+  };
+
+  window.insOpen = tab => {
+    if (!puede()) return; ensureDom();
+    document.querySelectorAll('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on').forEach(el => el.classList.remove('on'));
+    document.getElementById('ins-root').classList.add('on');
+    G.tab = tab || G.tab; G.err = null; pintar(); cargarStock(); entrar();
+  };
+  window.insClose = () => { const r = document.getElementById('ins-root'); if (r) r.classList.remove('on'); if (window.sideMarcar) window.sideMarcar(null); };
+  window.insTab = t => { G.tab = t; G.err = null; pintar(); entrar(); };
+  window.insRefrescar = () => { G.mov = null; G.cons = null; G.rec = null; G.err = null; cargarStock().then(entrar); };
+  window.insBuscar = v => { G.q = v; const l = document.getElementById('ins-lista'); if (l) l.innerHTML = listaStock(); };
+  window.insFil = f => { G.fil = f; pintar(); };
+  window.insRubro = v => { G.rubro = v; pintar(); };
+  window.insInact = v => { G.inact = !!v; pintar(); };
+  window.insCopiar = () => {
+    const t = 'Pedido de insumos ' + fmtDia(hoy()) + '\n' + (G.ins || []).filter(r => r.activo && r.estado === 'rojo').map(r => '• ' + r.nombre + ': ' + nf(r.sugerido_pedir, 2) + ' ' + r.unidad + (r.proveedor ? ' (' + r.proveedor + ')' : '')).join('\n');
+    try { navigator.clipboard.writeText(t).then(() => toast('Lista de compra copiada'), () => toast('No se pudo copiar', 'error')); } catch (e) { toast('No se pudo copiar', 'error'); }
+  };
+  window.insEdit = id => { G.ed = id ? Object.assign({}, G.byId.get(id)) : { id: 0, unidad: 'u.', activo: true }; pintar(); };
+  window.insEditCerrar = () => { G.ed = null; pintar(); };
+  window.insEditGuardar = async () => {
+    const v = id => document.getElementById('ins-e-' + id).value;
+    const punto = num(v('punto')), lote = num(v('lote')), plazo = num(v('plazo'));
+    if (!v('nombre').trim()) { toast('Falta el nombre', 'error'); return; }
+    if ([punto, lote, plazo].some(x => Number.isNaN(x))) { toast('Revisá los números', 'error'); return; }
+    const r = await rpc('ins_guardar', { p_id: G.ed.id || null, p_nombre: v('nombre'), p_unidad: v('unidad'), p_rubro: v('rubro'), p_proveedor: v('proveedor'), p_punto: punto, p_lote: lote, p_plazo: plazo == null ? null : Math.round(plazo), p_activo: document.getElementById('ins-e-activo').checked }, 'Insumo guardado');
+    if (r) { G.ed = null; await cargarStock(); }
+  };
+  window.insContar = (id, v) => { if (v === '') delete G.cont[id]; else G.cont[id] = v; const n = Object.keys(G.cont).length; const s = document.getElementById('ins-cn'); if (s) s.textContent = n + ' completado' + (n === 1 ? '' : 's'); };
+  window.insContarQ = v => { G.contQ = v; const l = document.getElementById('ins-clista'); if (l) l.innerHTML = listaContar(); };
+  window.insContarSolo = v => { G.contSolo = !!v; const l = document.getElementById('ins-clista'); if (l) l.innerHTML = listaContar(); };
+  window.insContarDia = v => { if (v) G.contDia = v; };
+  window.insContarGuardar = async () => {
+    const items = []; let mal = false;
+    Object.keys(G.cont).forEach(k => { const c = num(G.cont[k]); if (c == null) return; if (Number.isNaN(c) || c < 0) mal = true; else items.push({ insumo_id: Number(k), cantidad: c }); });
+    if (mal) { toast('Hay cantidades inválidas', 'error'); return; }
+    if (!items.length) { toast('No completaste ninguna cantidad', 'error'); return; }
+    const r = await rpc('ins_contar_lote', { p_items: items, p_dia: G.contDia || null, p_nota: null }, 'Conteo guardado (' + items.length + ' insumos)');
+    if (r) { G.cont = {}; G.mov = null; await cargarStock(); }
+  };
+  window.insMovGuardar = async () => {
+    const g = id => document.getElementById('ins-m-' + id).value, c = num(g('cant'));
+    if (!g('ins')) { toast('Elegí el insumo', 'error'); return; }
+    if (c == null || Number.isNaN(c) || c <= 0) { toast('La cantidad tiene que ser mayor que cero', 'error'); return; }
+    const r = await rpc('ins_mover', { p_insumo: Number(g('ins')), p_tipo: g('tipo'), p_cantidad: c, p_dia: g('dia') || null, p_nota: g('nota') || null }, 'Movimiento guardado');
+    if (r) { G.cons = null; await cargarStock(); cargarMov(); }
+  };
+  window.insMovFil = v => { G.movFil = v; G.mov = null; cargarMov(); };
+  window.insAnular = async id => {
+    if (!confirm('¿Anular este movimiento? El stock se recalcula sin él.')) return;
+    const r = await rpc('ins_mov_anular', { p_id: id }, 'Movimiento anulado');
+    if (r) { G.cons = null; await cargarStock(); cargarMov(); }
+  };
+  window.insRango = n => { G.cHasta = hoy(); G.cDesde = n < 0 ? hoy().slice(0, 8) + '01' : sumDias(hoy(), -n); cargarCons(); };
+  window.insFechas = () => {
+    const d = document.getElementById('ins-cd').value, h = document.getElementById('ins-ch').value; if (!d || !h) return;
+    if (d > h) { toast('La fecha "Desde" no puede ser posterior a "Hasta"', 'error'); return; }
+    G.cDesde = d; G.cHasta = h; cargarCons();
+  };
+  window.insCsv = () => {
+    if (!G.cons || !G.cons.length) return;
+    const c = calcCons(), q = v => '"' + String(v).replace(/"/g, '""') + '"', r2 = v => String(Math.round(v * 100) / 100).replace('.', ',');
+    const filas = [['Dia', ...c.lista.map(t => t.nombre + ' (' + t.unidad + ')'), ].map(q).join(';')];
+    c.dias.forEach(d => filas.push([d, ...c.lista.map(t => r2(t.dias[d] || 0))].map(q).join(';')));
+    filas.push(['TOTAL', ...c.lista.map(t => r2(t.tot))].map(q).join(';'));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + filas.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'consumo_insumos_' + G.cDesde + '_a_' + G.cHasta + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  };
+  window.insRecBuscar = v => { G.recQ = v; pintar(); const e = document.querySelector('#ins-root input[type=search]'); if (e) { e.focus(); e.setSelectionRange(v.length, v.length); } };
+  window.insRecFil = f => { G.recFil = f; pintar(); };
+  window.insRecAbrir = id => {
+    if (G.recAb === id) { G.recAb = null; G.recEd = null; }
+    else { G.recAb = id; G.recEd = ((G.rec.porRec.get(id)) || []).map(x => Object.assign({}, x)); }
+    pintar();
+  };
+  window.insRecSet = (k, w, v) => { if (!G.recEd[k]) return; if (w === 'i') G.recEd[k].insumo_id = v ? Number(v) : null; else G.recEd[k].cantidad = v; };
+  window.insRecAgregar = () => { G.recEd.push({ insumo_id: null, cantidad: '' }); pintar(); };
+  window.insRecQuitar = k => { G.recEd.splice(k, 1); pintar(); };
+  window.insRecGuardar = async () => {
+    const items = []; let mal = false;
+    G.recEd.forEach(it => { if (!it.insumo_id && (it.cantidad === '' || it.cantidad == null)) return; const c = num(it.cantidad); if (!it.insumo_id || c == null || Number.isNaN(c) || c <= 0) mal = true; else items.push({ insumo_id: it.insumo_id, cantidad: c }); });
+    if (mal) { toast('Cada fila necesita insumo y una cantidad mayor que cero', 'error'); return; }
+    const r = await rpc('ins_receta_guardar', { p_receta: G.recAb, p_items: items }, 'Insumos del aro guardados');
+    if (r) { G.recAb = null; G.recEd = null; cargarRec(); }
+  };
+  window.insRecNoLleva = async ok => {
+    const r = await rpc('ins_aro_sin_insumos_marcar', { p_receta: G.recAb, p_ok: ok }, ok ? 'Marcado: no lleva insumos' : 'Vuelve a figurar sin cargar');
+    if (r) { G.recAb = null; G.recEd = null; cargarRec(); }
+  };
+  window.G_bulk = v => { G.bulk = v; };
+  window.insBulkArchivo = inp => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    f.arrayBuffer().then(buf => {
+      let t = new TextDecoder('utf-8').decode(buf); if (t.includes('�')) t = new TextDecoder('windows-1252').decode(buf);
+      G.bulk = t; G.bulkRes = null; pintar();
+    });
+  };
+  window.insBulkCargar = async () => {
+    const filas = [];
+    G.bulk.split(/\r?\n/).forEach(l => {
+      if (!l.trim()) return; const c = l.split(/\t|;/).map(s => s.trim());
+      let a, i, u, q; if (c.length >= 4) [a, i, u, q] = c; else if (c.length === 3) { [a, i, q] = c; u = ''; } else return;
+      const n = num(q); if (n == null || Number.isNaN(n) || n <= 0 || !a || !i) return;
+      filas.push({ receta: a, insumo: i, unidad: u, cantidad: n });
+    });
+    if (!filas.length) { toast('No encontré filas válidas (aro ; insumo ; unidad ; cantidad)', 'error'); return; }
+    let cargadas = 0; const faltan = new Set();
+    for (let k = 0; k < filas.length; k += 400) {
+      const r = await rpc('ins_receta_cargar', { p_filas: filas.slice(k, k + 400) }); if (!r) return;
+      cargadas += r.data.cargadas || 0; (r.data.aros_no_encontrados || []).forEach(x => faltan.add(x));
+    }
+    G.bulkRes = 'Se cargaron ' + cargadas + ' fila' + (cargadas === 1 ? '' : 's') + '.' + (faltan.size ? ' Aros no encontrados: ' + [...faltan].slice(0, 30).join(', ') + (faltan.size > 30 ? '…' : '') : '');
+    if (!faltan.size) G.bulk = '';
+    await cargarStock(); cargarRec();
+  };
+
+  /* aviso en el menú: cantidad de insumos para pedir */
+  async function contarRojos() {
+    if (!puede()) return;
+    try {
+      const { count, error } = await supabaseClient.from('ins_stock_v').select('id', { count: 'exact', head: true }).eq('estado', 'rojo').eq('activo', true);
+      if (!error) G.rojos = count || 0;
+    } catch (e) { /* sin SQL todavía */ }
+  }
+  setInterval(() => {
+    try {
+      const b = document.querySelector('.sm-it[data-id="ins_stock"]'); if (!b) return;
+      let s = b.querySelector('.ins-bdg');
+      if (G.rojos > 0) { if (!s) { s = document.createElement('span'); s.className = 'ins-bdg'; s.style.cssText = 'margin-left:auto;background:#f87171;color:#0f172a;border-radius:999px;font-size:.7rem;font-weight:700;padding:1px 7px'; b.appendChild(s); } s.textContent = G.rojos; }
+      else if (s) s.remove();
+      const r = document.getElementById('ins-root');
+      if (r && r.classList.contains('on') && document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on')) r.classList.remove('on');   // si se abrió otra pantalla, esta se cierra
+    } catch (e) { /* menú todavía no armado */ }
+  }, 800);
+  setTimeout(contarRojos, 5000); setInterval(contarRojos, 300000);
 })();
 </script>
 </body>
