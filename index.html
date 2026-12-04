@@ -11146,7 +11146,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const molById = new Map((G.cMol || []).map(r => [r.id, r])), m = new Map();
     G.cons.forEach(x => {
       const r = G.byId.get(x.insumo_id) || { nombre: String(x.insumo_id), unidad: '' }, q = -Number(x.cantidad);
-      const t = m.get(x.insumo_id) || { id: x.insumo_id, nombre: r.nombre, unidad: r.unidad, tot: 0, moldeo: 0, aro: 0, manual: 0, dias: {}, det: new Map() };
+      const t = m.get(x.insumo_id) || { id: x.insumo_id, nombre: r.nombre, unidad: r.unidad, origen: r.origen, rubro: r.rubro, tot: 0, moldeo: 0, aro: 0, manual: 0, dias: {}, det: new Map() };
       t.tot += q; t.dias[x.dia] = (t.dias[x.dia] || 0) + q;
       let key, d;
       if (x.tipo === 'consumo_moldeo') {
@@ -11189,16 +11189,25 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     if (!G.cons || !G.cMol) return h;
     const s = calcSin();
     if (!G.cons.length) return h + '<div class="panel dim">No hay consumos registrados entre esas fechas. El consumo de manguitos y de aros se anota solo al moldear / armar; los que ya estaban moldeados se cargaron al correr el SQL 059.</div>' + vistaSin(s) + panelRecalc();
-    const c = calcCons(); G.cOrden = c.lista;
+    const c = calcCons();
     const nDias = new Set(G.cMol.map(r => r.dia)).size;
     h += '<div class="tiles">' +
       '<div class="tile"><b>' + nf(s.piezas, 0) + '</b><span>piezas moldeadas (' + nDias + ' día' + (nDias === 1 ? '' : 's') + ' con moldeo)</span></div>' +
       '<div class="tile"><b>' + c.lista.length + '</b><span>insumos con consumo</span></div>' +
       '<div class="tile"><b class="' + (s.piezasSin ? 'warn' : '') + '">' + nf(s.piezasSin, 0) + '</b><span>piezas moldeadas sin montantes en la ficha</span></div></div>';
-    h += '<div class="panel"><h2>Por insumo</h2><div class="tw"><table><tr><th>Insumo</th><th class="n">Consumo</th><th class="n">Moldeo</th><th class="n">Aros armados</th><th class="n">Manual</th><th class="n">Usos distintos</th></tr>' +
-      c.lista.map((t, i) => '<tr class="cl" onclick="insTog(' + i + ')"><td>' + (G.cAbierto.has(t.id) ? '▾' : '▸') + ' <b>' + E(t.nombre) + '</b></td><td class="n"><b>' + nf(t.tot, 2) + '</b> <span class="dim">' + E(t.unidad) + '</span></td><td class="n">' + (t.moldeo ? nf(t.moldeo, 2) : '<span class="dim">·</span>') + '</td><td class="n">' + (t.aro ? nf(t.aro, 2) : '<span class="dim">·</span>') + '</td><td class="n">' + (t.manual ? nf(t.manual, 2) : '<span class="dim">·</span>') + '</td><td class="n">' + t.det.size + '</td></tr>' +
-        (G.cAbierto.has(t.id) ? '<tr class="sub"><td colspan="6"><table><tr><th>Origen</th><th>Código</th><th>Pieza / aro / nota</th><th class="n">Moldeadas</th><th class="n">Consumo</th></tr>' +
-          [...t.det.values()].sort((a, b) => b.u - a.u).map(d => '<tr><td class="dim">' + E(d.origen) + '</td><td class="dim">' + E(d.codigo) + '</td><td>' + E(d.detalle) + '</td><td class="n">' + (d.cant == null ? '<span class="dim">·</span>' : nf(d.cant, 0)) + '</td><td class="n">' + nf(d.u, 2) + ' <span class="dim">' + E(t.unidad) + '</span></td></tr>').join('') + '</table></td></tr>' : '')).join('') + '</table></div></div>';
+    const SEC = [['aro', '🔩 Armado de Mecanizado', 'bolitas, grasa, pintura y demás insumos que se descuentan al armar aros'], ['manguito', '🧵 Manguitos (moldeo)', 'se descuentan al moldear, según los montantes de la Ficha de modelos'], ['arena', '🏺 Arena de moldeo', 'se descuenta al moldear, por macho y hembra'], ['otro', '📦 Otros insumos', '']];
+    const clase = t => /arena/i.test((t.rubro || '') + ' ' + t.nombre) ? 'arena' : (t.origen === 'manguito' ? 'manguito' : t.origen === 'aro' ? 'aro' : 'otro');
+    G.cOrden = [];
+    SEC.forEach(sc => {
+      const L = c.lista.filter(t => clase(t) === sc[0]); if (!L.length) return;
+      const off = G.cOrden.length; G.cOrden.push(...L);
+      const cols = ['moldeo', 'aro', 'manual'].filter(k => L.some(t => t[k])), nc = 2 + cols.length;
+      const ROT = { moldeo: 'Moldeo', aro: 'Aros armados', manual: 'Manual' };
+      h += '<div class="panel"><h2>' + sc[1] + (sc[2] ? ' <span class="dim" style="font-weight:400;font-size:.74rem">· ' + sc[2] + '</span>' : '') + '</h2><div class="tw"><table><tr><th>Insumo</th><th class="n">Consumo</th>' + cols.map(k => '<th class="n">' + ROT[k] + '</th>').join('') + '<th class="n">Usos distintos</th></tr>' +
+        L.map((t, i) => '<tr class="cl" onclick="insTog(' + (off + i) + ')"><td>' + (G.cAbierto.has(t.id) ? '▾' : '▸') + ' <b>' + E(t.nombre) + '</b></td><td class="n"><b>' + nf(t.tot, 2) + '</b> <span class="dim">' + E(t.unidad) + '</span></td>' + cols.map(k => '<td class="n">' + (t[k] ? nf(t[k], 2) : '<span class="dim">·</span>') + '</td>').join('') + '<td class="n">' + t.det.size + '</td></tr>' +
+          (G.cAbierto.has(t.id) ? '<tr class="sub"><td colspan="' + (nc + 1) + '"><table><tr><th>Origen</th><th>Código</th><th>Pieza / aro / nota</th><th class="n">Moldeadas</th><th class="n">Consumo</th></tr>' +
+            [...t.det.values()].sort((a, b) => b.u - a.u).map(d => '<tr><td class="dim">' + E(d.origen) + '</td><td class="dim">' + E(d.codigo) + '</td><td>' + E(d.detalle) + '</td><td class="n">' + (d.cant == null ? '<span class="dim">·</span>' : nf(d.cant, 0)) + '</td><td class="n">' + nf(d.u, 2) + ' <span class="dim">' + E(t.unidad) + '</span></td></tr>').join('') + '</table></td></tr>' : '')).join('') + '</table></div></div>';
+    });
     const top = c.lista.slice(0, 14), resto = c.lista.slice(14);
     h += '<details class="panel" data-v="dia"' + (G.cVer.dia ? ' open' : '') + ' ontoggle="insVer(this)"><summary><b>Por día</b> <span class="dim">· consumo de cada insumo, día por día</span></summary><div class="tw" style="margin-top:8px"><table><tr><th>Día</th>' + top.map(t => '<th class="n">' + E(t.nombre) + '</th>').join('') + (resto.length ? '<th class="n">Otros</th>' : '') + '</tr>' +
       c.dias.map(d => '<tr><td>' + fmtDia(d) + '</td>' + top.map(t => '<td class="n">' + (t.dias[d] ? nf(t.dias[d], 2) : '<span class="dim">·</span>') + '</td>').join('') + (resto.length ? '<td class="n">' + nf(resto.reduce((a, t) => a + (t.dias[d] || 0), 0), 2) + '</td>' : '') + '</tr>').join('') + '</table></div></details>';
