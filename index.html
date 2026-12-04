@@ -10931,7 +10931,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     cDesde: hoy().slice(0, 8) + '01', cHasta: hoy(), cons: null, consLoading: false, cAbierto: new Set(), cOrden: [],
     rec: null, recLoading: false, recQ: '', recFil: 'todos', recAb: null, recEd: null, bulk: '', bulkRes: null,
     rDesde: sumDias(hoy(), -29), rHasta: hoy(), rPrev: null, rRango: null,
-    fichas: new Map(), rev: new Map(), cMol: null, recMap: null, cVer: {}
+    fichas: new Map(), rev: new Map(), cMol: null, cArm: new Map(), recMap: null, cVer: {}
   };
 
   const CSS = [
@@ -11138,6 +11138,12 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       }
       try { const rv = await supabaseClient.from('articulos_moldeo_sin_manguitos').select('codigo,nota'); if (!rv.error) G.rev = new Map((rv.data || []).map(x => [x.codigo, x])); } catch (e) { /* SQL 058 sin correr */ }
       if (!G.recMap) { try { const rs = await pedirTodo('mec_recetas', 'id,nombre,salida', q => q.order('id')); G.recMap = new Map(rs.map(r => [r.id, r.nombre || r.salida || r.id])); } catch (e) { G.recMap = new Map(); } }
+      // cantidad de aros de cada armado (el consumo de aro apunta al movimiento de armado)
+      const rids = [...new Set(led.filter(x => x.tipo === 'consumo_aro' && x.ref_id != null).map(x => x.ref_id))];
+      G.cArm = new Map();
+      for (let i = 0; i < rids.length; i += 150) {
+        try { const ra = await supabaseClient.from('mec_movimientos').select('id,cantidad').in('id', rids.slice(i, i + 150)); (ra.data || []).forEach(x => G.cArm.set(x.id, Number(x.cantidad) || 0)); } catch (e) { /* sin cantidades */ }
+      }
       G.cons = led; G.cMol = mol;
     } catch (e) { G.err = errSql(e); G.cons = null; G.cMol = null; }
     G.consLoading = false; pintar();
@@ -11146,7 +11152,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const molById = new Map((G.cMol || []).map(r => [r.id, r])), m = new Map();
     G.cons.forEach(x => {
       const r = G.byId.get(x.insumo_id) || { nombre: String(x.insumo_id), unidad: '' }, q = -Number(x.cantidad);
-      const t = m.get(x.insumo_id) || { id: x.insumo_id, nombre: r.nombre, unidad: r.unidad, origen: r.origen, rubro: r.rubro, tot: 0, moldeo: 0, aro: 0, manual: 0, dias: {}, det: new Map() };
+      const t = m.get(x.insumo_id) || { id: x.insumo_id, nombre: r.nombre, unidad: r.unidad, origen: r.origen, rubro: r.rubro, tot: 0, moldeo: 0, aro: 0, manual: 0, aros: 0, arRefs: new Set(), dias: {}, det: new Map() };
       t.tot += q; t.dias[x.dia] = (t.dias[x.dia] || 0) + q;
       let key, d;
       if (x.tipo === 'consumo_moldeo') {
@@ -11156,7 +11162,8 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
         if (ml && !d.refs.has(ml.id)) { d.refs.add(ml.id); d.cant += Number(ml.cant) || 0; }
       } else if (x.tipo === 'consumo_aro') {
         t.aro += q; const rid = String(x.nota || '').replace(/^Aro armado · /, ''); key = 'a|' + rid;
-        d = t.det.get(key) || { origen: 'Aro armado', codigo: rid, detalle: (G.recMap && G.recMap.get(rid)) || '', cant: null, u: 0 };
+        d = t.det.get(key) || { origen: 'Aro armado', codigo: rid, detalle: (G.recMap && G.recMap.get(rid)) || '', cant: 0, u: 0, refs: new Set() };
+        if (x.ref_id != null && !d.refs.has(x.ref_id)) { d.refs.add(x.ref_id); const na = G.cArm.get(x.ref_id) || 0; d.cant += na; if (!t.arRefs.has(x.ref_id)) { t.arRefs.add(x.ref_id); t.aros += na; } }
       } else {
         t.manual += q; const nt = x.nota || '(sin nota)'; key = 'x|' + nt;
         d = t.det.get(key) || { origen: 'Manual', codigo: '', detalle: nt, cant: null, u: 0 };
@@ -11201,11 +11208,11 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     SEC.forEach(sc => {
       const L = c.lista.filter(t => clase(t) === sc[0]); if (!L.length) return;
       const off = G.cOrden.length; G.cOrden.push(...L);
-      const cols = ['moldeo', 'aro', 'manual'].filter(k => L.some(t => t[k])), nc = 2 + cols.length;
-      const ROT = { moldeo: 'Moldeo', aro: 'Aros armados', manual: 'Manual' };
-      h += '<div class="panel"><h2>' + sc[1] + (sc[2] ? ' <span class="dim" style="font-weight:400;font-size:.74rem">· ' + sc[2] + '</span>' : '') + '</h2><div class="tw"><table><tr><th>Insumo</th><th class="n">Consumo</th>' + cols.map(k => '<th class="n">' + ROT[k] + '</th>').join('') + '<th class="n">Usos distintos</th></tr>' +
-        L.map((t, i) => '<tr class="cl" onclick="insTog(' + (off + i) + ')"><td>' + (G.cAbierto.has(t.id) ? '▾' : '▸') + ' <b>' + E(t.nombre) + '</b></td><td class="n"><b>' + nf(t.tot, 2) + '</b> <span class="dim">' + E(t.unidad) + '</span></td>' + cols.map(k => '<td class="n">' + (t[k] ? nf(t[k], 2) : '<span class="dim">·</span>') + '</td>').join('') + '<td class="n">' + t.det.size + '</td></tr>' +
-          (G.cAbierto.has(t.id) ? '<tr class="sub"><td colspan="' + (nc + 1) + '"><table><tr><th>Origen</th><th>Código</th><th>Pieza / aro / nota</th><th class="n">Moldeadas</th><th class="n">Consumo</th></tr>' +
+      const esAro = sc[0] === 'aro', cols = ['moldeo', 'aro', 'manual'].filter(k => !(esAro && k === 'aro') && L.some(t => t[k] && Math.abs(t[k] - t.tot) > 1e-9)), nc = 2 + cols.length + (esAro ? 1 : 0);
+      const ROT = { moldeo: 'Por moldeo', aro: 'Por armado', manual: 'Manual' };
+      h += '<div class="panel"><h2>' + sc[1] + (sc[2] ? ' <span class="dim" style="font-weight:400;font-size:.74rem">· ' + sc[2] + '</span>' : '') + '</h2><div class="tw"><table><tr><th>Insumo</th><th class="n">Consumo</th>' + (esAro ? '<th class="n">Aros armados</th>' : '') + cols.map(k => '<th class="n">' + ROT[k] + '</th>').join('') + '<th class="n">Usos distintos</th></tr>' +
+        L.map((t, i) => '<tr class="cl" onclick="insTog(' + (off + i) + ')"><td>' + (G.cAbierto.has(t.id) ? '▾' : '▸') + ' <b>' + E(t.nombre) + '</b></td><td class="n"><b>' + nf(t.tot, 2) + '</b> <span class="dim">' + E(t.unidad) + '</span></td>' + (esAro ? '<td class="n">' + (t.aros ? nf(t.aros, 0) : '<span class="dim">·</span>') + '</td>' : '') + cols.map(k => '<td class="n">' + (t[k] ? nf(t[k], 2) : '<span class="dim">·</span>') + '</td>').join('') + '<td class="n">' + t.det.size + '</td></tr>' +
+          (G.cAbierto.has(t.id) ? '<tr class="sub"><td colspan="' + (nc + 1) + '"><table><tr><th>Origen</th><th>Código</th><th>Pieza / aro / nota</th><th class="n">' + (esAro ? 'Aros armados' : 'Moldeadas') + '</th><th class="n">Consumo</th></tr>' +
             [...t.det.values()].sort((a, b) => b.u - a.u).map(d => '<tr><td class="dim">' + E(d.origen) + '</td><td class="dim">' + E(d.codigo) + '</td><td>' + E(d.detalle) + '</td><td class="n">' + (d.cant == null ? '<span class="dim">·</span>' : nf(d.cant, 0)) + '</td><td class="n">' + nf(d.u, 2) + ' <span class="dim">' + E(t.unidad) + '</span></td></tr>').join('') + '</table></td></tr>' : '')).join('') + '</table></div></div>';
     });
     const top = c.lista.slice(0, 14), resto = c.lista.slice(14);
