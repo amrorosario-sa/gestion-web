@@ -8833,6 +8833,10 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const valores = claves.map(k => (porClave[k] || []).reduce((a, m) => a + Number(m.cantidad), 0));
     const labels = claves.map(k => agrupar ? ('sem ' + diaCorto(k)) : diaCorto(k));
     const total = movs.reduce((a, m) => a + Number(m.cantidad), 0);
+    // Promedio por día hábil (sin sábados, domingos, feriados ni paradas de planta). Los días que todavía no pasaron no cuentan; hoy cuenta solo si ya hay armados.
+    const hoyIso = TODAY(), conMovHoy = movs.some(m => (m.dia || String(m.ts).slice(0, 10)) === hoyIso);
+    const habiles = dias.filter(d => isBiz(d) && (d < hoyIso || (d === hoyIso && conMovHoy))).length;
+    const promTxt = habiles > 0 ? (total / habiles).toLocaleString('es-AR', { maximumFractionDigits: 1 }) : '—';
     C.armClaves = claves;
     const chartW = Math.max(360, claves.length * (agrupar ? 42 : 30));
     const chart = claves.length
@@ -8842,7 +8846,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const detalle = (detClave && porClave[detClave] && porClave[detClave].length)
       ? `<div class="pdetail"><div class="sec-title">${agrupar ? 'Semana del ' + fmt(detClave) : fmt(detClave)}</div><table><tr><th>Aro</th><th class="num">Cantidad</th><th></th></tr>${desglosePorAro(porClave[detClave]).map(filaAro).join('')}</table></div>`
       : (claves.length ? '<div class="phint">👆 Tocá una barra para ver qué aros se armaron ese día.</div>' : '');
-    return filtro + `<div class="panel"><div class="code" style="margin-bottom:8px;">Total en el rango: <b>${total}</b> aro${total === 1 ? '' : 's'}${aro ? ' de ' + esc(nombre(aro)) : ''}${agrupar ? ' · agrupado por semana (rango mayor a 2 meses)' : ''}</div>${chart}${detalle}</div>`;
+    return filtro + `<div class="panel"><div class="code" style="margin-bottom:8px;">Total en el rango: <b>${total}</b> aro${total === 1 ? '' : 's'}${aro ? ' de ' + esc(nombre(aro)) : ''} · Promedio: <b>${promTxt}</b> por día hábil <span style="opacity:.7">(${habiles} día${habiles === 1 ? '' : 's'} hábil${habiles === 1 ? '' : 'es'})</span>${agrupar ? ' · agrupado por semana (rango mayor a 2 meses)' : ''}</div>${chart}${detalle}</div>`;
   }
   window.cirArmRango = () => { const d = document.getElementById('arm-desde').value, h = document.getElementById('arm-hasta').value; C.armFiltro = Object.assign({}, C.armFiltro, { desde: d, hasta: h }); C.armTocado = null; render(); };
   window.cirArmAro = () => { const a = document.getElementById('arm-aro').value; C.armFiltro = Object.assign({}, C.armFiltro, { aro: a }); C.armTocado = null; render(); };
