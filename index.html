@@ -2602,6 +2602,17 @@ function rebuildData() {
   DATA = expandItems(BASE.filter(it => it.estado_general !== 'Cancelado' && !realStatusFromFlags(it).cancelado));
   // Lo que ya se despachó completo pasa a "Despachado" y sale de todos los demás tableros.
   DATA = DATA.filter(r => !totalmenteDespachado(r));
+  // Lo que ya salió por el Informe de pedidos (despacho sin ítem, mismo NP y código) y cubre todo lo pendiente
+  // sale de los tableros, aunque SGA todavía lo liste. Los Kg despachados no cambian: salen del registro de despachos.
+  try {
+    const salInf = new Map();
+    (despachosLog || []).forEach(d => { if (!d.itemId && !d.remito_ref && d.comprobante && d.codigo) { const k = d.comprobante + '|' + d.codigo; salInf.set(k, (salInf.get(k) || 0) + (Number(d.cantidad) || 0)); } });
+    if (salInf.size) {
+      const pendG = new Map();
+      BASE.forEach(it => { if (it.estado_general === 'Cancelado') return; const k = it.comprobante + '|' + it.codigo; pendG.set(k, (pendG.get(k) || 0) + (Number(it.pend) || 0)); });
+      DATA = DATA.filter(r => { const k = r.comprobante + '|' + r.codigo; const s = salInf.get(k) || 0, p = pendG.get(k) || 0; return !(s > 0 && p > 0 && s >= p - 0.0001); });
+    }
+  } catch (e) { console.warn('salidas por informe:', e); }
   ROW_BY_KEY = new Map(DATA.map(r => [rowKey(r), r]));
   recomputeEffectiveStages();
   detectarYGuardarEtapaFechas();
