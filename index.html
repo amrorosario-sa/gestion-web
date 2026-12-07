@@ -2161,6 +2161,14 @@ async function loadAllItems() {
     }
     if (fin) break;
   }
+  // Kg que faltan entregar: SGA trae los Kg del renglón entero (cantidad pedida × Kg/u). Acá "kilos" pasa a ser lo que todavía
+  // se debe (pendiente × Kg/u); kxe = Kg por unidad; kilos_sga = lo que trae SGA, sin tocar.
+  out.forEach(it => {
+    const cant = Number(it.cant) || 0, pend = Number(it.pend) || 0, kil = Number(it.kilos) || 0;
+    const kxe = Number(it.kxu) > 0 ? Number(it.kxu) : (cant > 0 ? kil / cant : 0);
+    it.kxe = kxe; it.kilos_sga = kil;
+    if (kxe > 0 && pend > 0) it.kilos = Math.round(kxe * pend * 100) / 100;
+  });
   return out;
 }
 function showItemsBanner(msg) {
@@ -2582,7 +2590,7 @@ function expandItems(items) {
           ...it,
           _pk: it.id + '#' + v.p.id, _partId: v.p.id, _parte: v.idx + 1, _partes: parts.length,
           cant: v.p.cantidad, pend: v.rem,
-          kilos: it.kxu > 0 ? it.kxu * v.p.cantidad : (it.cant > 0 ? it.kilos * v.p.cantidad / it.cant : it.kilos),
+          kilos: it.kxe > 0 ? it.kxe * v.rem : it.kilos,
           fecha_entrega: v.p.fecha_entrega,
         }));
         ENTREGA_ROWS[it.id] = filas;
@@ -4208,7 +4216,7 @@ function rzKgAuto() {
   }
   const b = rz.sel ? baseRow(rz.sel) : null;
   if (!b) return 0;
-  return Math.round((b.kxu > 0 ? b.kxu * c : (b.cant > 0 ? b.kilos * c / b.cant : 0)) * 10) / 10;
+  return Math.round((b.kxe > 0 ? b.kxe * c : 0) * 10) / 10;
 }
 function rzElegirPf(id) {
   const l = rzKanbanLineas.find(x => x.id === id);
@@ -9821,7 +9829,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     return '<div class="rt-mini">📍 ' + E(c.opts.length > 1 ? c.opts.map(o => nomPaso(o.p)).join(' / ') : nomPaso(c.opts[0].p)) + '</div>';
   };
   function guess(r) {
-    const kgu = r && r.cant > 0 ? r.kilos / r.cant : 0, mat = String((r && r.material) || '').toLowerCase(), gn = /gris|nodular/.test(mat);
+    const kgu = r && r.kxe > 0 ? r.kxe : 0, mat = String((r && r.material) || '').toLowerCase(), gn = /gris|nodular/.test(mat);
     if (/(^|[^a-z0-9])aro([^a-z0-9]|$)|anillo/i.test((r && r.descripcion) || '')) return 8;
     if (kgu > 40) return gn ? 6 : 7;
     if (kgu > 3) return gn ? 4 : 5;
