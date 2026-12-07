@@ -4517,7 +4517,7 @@ async function cargarDesapPrep() {
     const m = {};
     (data || []).forEach(r => { m[String(r.desaparecido_id)] = r; });
     desapPrepMap = m;
-    if (currentFilter === 'sgadesap') applyFilters();
+    if (currentFilter === 'sgadesap' || currentFilter === 'preparado') applyFilters();
   } catch (e) { /* la vista todavía no existe (falta el SQL 064): se ignora */ }
 }
 function desapSinDespachar(d) { const r = desapPrepMap[String(d.id)]; return r ? (Number(r.sin_despachar) || 0) : 0; }
@@ -4527,7 +4527,42 @@ function desapPrepHtml(d) {
   const r = desapPrepMap[String(d.id)];
   if (!r || !(Number(r.preparado) > 0)) return '';
   const ya = Number(r.despachado_antes) || 0, sin = Number(r.sin_despachar) || 0;
-  return '<div style="margin-top:8px; background:#082f49; border:1px solid #0369a1; border-radius:8px; padding:8px 10px; font-size:0.78rem; color:#bae6fd;">📦 Estaba preparado para despachar: <b>' + fmtN(r.preparado) + ' u.</b>' + (ya > 0 ? ' (ya despachadas antes: ' + fmtN(ya) + ' u.)' : '') + (sin > 0 ? ' — quedaban <b>' + fmtN(sin) + ' u.</b> sin despachar. Si salieron, tocá “Fue despachado”: ya viene con esa cantidad.' : '') + '</div>';
+  return '<div style="margin-top:8px; background:#082f49; border:1px solid #0369a1; border-radius:8px; padding:8px 10px; font-size:0.78rem; color:#bae6fd;">📦 Estaba preparado para despachar: <b>' + fmtN(r.preparado) + ' u.</b>' + (ya > 0 ? ' (ya despachadas antes: ' + fmtN(ya) + ' u.)' : '') + (sin > 0 ? ' — quedaban <b>' + fmtN(sin) + ' u.</b> sin despachar. Si salieron, tocá “Fue despachado”: ya viene con esa cantidad.' : '') + (Number(r.retirado) > 0 ? '<br>🚚 Despacho marcó que ya salieron de fábrica: <b>' + fmtN(r.retirado) + ' u.</b> (no suma a Despachado hasta que lo resuelvas acá).' : '') + '</div>';
+}
+async function retirarDesapPrep(itemId) {
+  const r = Object.values(desapPrepMap).find(x => String(x.item_id) === String(itemId));
+  if (!r) return;
+  const max = Number(r.en_fabrica) || 0;
+  const s = prompt('¿Cuántas unidades salieron de fábrica? (quedan ' + max + ' preparadas)', String(max));
+  if (s === null) return;
+  const c = Number(String(s).replace(',', '.'));
+  if (!(c > 0) || c > max) { alert('Cantidad inválida: tiene que ser entre 1 y ' + max + '.'); return; }
+  try {
+    const { error } = await supabaseClient.rpc('desap_retirar', { p_item_id: Number(itemId), p_cant: c });
+    if (error) throw error;
+    await cargarDesapPrep();
+    showToast('Listo: salió de fábrica (' + fmtN(c) + ' u.)', 'success');
+  } catch (e) {
+    console.error('No se pudo marcar la salida de fábrica:', e);
+    alert('No se pudo guardar.' + (e && e.message ? ' ' + e.message : ''));
+  }
+}
+function renderHuerfanosPrep() {
+  let box = document.getElementById('prep-huerf-box');
+  const sc = document.getElementById('split-container');
+  if (!box) { if (!sc || !sc.parentNode) return; box = document.createElement('div'); box.id = 'prep-huerf-box'; sc.parentNode.insertBefore(box, sc); }
+  const por = new Map();
+  if (currentFilter === 'preparado') Object.values(desapPrepMap).forEach(r => { if (Number(r.en_fabrica) > 0) por.set(String(r.item_id), r); });
+  const L = [...por.values()];
+  if (!L.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const cards = L.map(r => {
+    const d = (itemsDesaparecidosList || []).filter(x => String(x.item_id) === String(r.item_id)).pop() || {};
+    const n = Number(r.en_fabrica) || 0, kg = Math.round(n * (Number(d.kxu) || 0) * 10) / 10;
+    const dia = d.desaparecio_dia ? new Date(d.desaparecio_dia + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : '';
+    return '<div style="display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap; padding:8px 0; border-top:1px solid #0369a1;"><div style="font-size:0.82rem; line-height:1.4;"><b>' + escHtml(d.cliente || '') + '</b> · NV ' + escHtml(d.comprobante || '') + '<br>' + escHtml(d.descripcion || d.codigo || '') + ' <span class="text-dim">(' + escHtml(d.codigo || '') + ')</span><br><span style="color:#bae6fd;">📦 ' + fmtN(n) + ' u.' + (kg ? ' · ' + fmtN(kg, 1) + ' Kg' : '') + ' en fábrica' + (dia ? ' · facturado ' + dia : '') + '</span></div><button class="view-toggle-btn" onclick="retirarDesapPrep(' + Number(r.item_id) + ')">🚚 Salió de fábrica</button></div>';
+  }).join('');
+  box.style.display = 'block';
+  box.innerHTML = '<div style="background:#082f49; border:1px solid #0369a1; border-radius:10px; padding:10px 14px; margin-bottom:12px;"><div style="font-weight:600; color:#e0f2fe;">🧾 Ya facturado en SGA — falta que salga de fábrica (' + L.length + ')</div><div class="text-dim" style="font-size:0.74rem; margin:2px 0 6px;">Ya no figuran en el tablero porque se facturaron, pero siguen preparados en fábrica. Tocá “Salió de fábrica” cuando se lleven. Esto no modifica los Kg despachados.</div>' + cards + '</div>';
 }
 function desapCardHtml(d) {
   const kgPend = Math.round((Number(d.pend) || 0) * (Number(d.kxu) || 0) * 10) / 10;
@@ -5474,6 +5509,7 @@ function applyFilters() {
   const splitContainer = document.getElementById('split-container');
   ['indicadores-section', 'rechazo-section', 'replanificar-section', 'sgadesap-section'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; });
   aplicarModoPantalla();
+  try { renderHuerfanosPrep(); } catch (e) { console.warn('huérfanos preparado:', e); }
   if (currentFilter === 'indicadores' || currentFilter === 'rechazo' || currentFilter === 'replanificar' || currentFilter === 'sgadesap') {
     if (stockSection) stockSection.style.display = 'none';
     if (despachadoSection) despachadoSection.style.display = 'none';
