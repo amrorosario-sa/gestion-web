@@ -5792,6 +5792,8 @@ function buildPrepCellHtml(r) {
     ? `<div style="margin-top:6px;"><button class="desp-btn" onclick="openDespachoDialog('${key}')">🚚 Despachar (${disponibleDespacho.toLocaleString()})</button></div>
        <label style="display:flex; gap:5px; align-items:center; margin-top:5px; font-size:0.7rem; color:#c4b5fd; cursor:pointer;" onclick="event.stopPropagation()"><input type="checkbox" ${despSel.has(String(key)) ? 'checked' : ''} onchange="toggleDespSel('${key}', this.checked)"> Despachar junto con otros</label>`
     : '';
+  const yaRemBtnHtml = (CURRENT_PROFILE && CURRENT_PROFILE.es_admin && r.pend > 0 && despRowCant(r) < r.pend && yaRemCand(r).length)
+    ? `<div style="margin-top:6px;"><button class="view-toggle-btn" onclick="openYaRemitoDialog('${key}')">🔗 Ya salió por remito</button></div>` : '';
   const hojaTermHtml = puedeArmarHojaDesdeTerm(r)
     ? `<div style="margin-top:6px;"><button class="hoja-term-btn" onclick="armarHojaTerm(${r.id})">⚖️ Armar hoja de pesada (${termHojaDisp(baseRow(r.id)).toLocaleString()})</button></div>
        <label style="display:flex; gap:5px; align-items:center; margin-top:5px; font-size:0.7rem; color:#7dd3fc; cursor:pointer;" onclick="event.stopPropagation()"><input type="checkbox" ${termHojaSel.has(Number(r.id)) ? 'checked' : ''} onchange="toggleTermHoja(${r.id}, this.checked)"> Armar hoja junto con otros</label>`
@@ -5807,9 +5809,49 @@ function buildPrepCellHtml(r) {
       </div>
       ${hojaTermHtml}
       ${despBtnHtml}
+      ${yaRemBtnHtml}
     </div>`;
 }
 
+function yaRemNorm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function yaRemCand(r) {
+  const c = yaRemNorm(r.cliente);
+  return (despachosLog || []).filter(x => !x.itemId && x.remito_ref && x.codigo === r.codigo && x.cantidad > 0 && (() => { const d = yaRemNorm(x.cliente); return d && c && (d === c || (d.length >= 6 && c.includes(d)) || (c.length >= 6 && d.includes(c))); })())
+    .sort((a, b) => String(b.dia).localeCompare(String(a.dia)));
+}
+function openYaRemitoDialog(key) {
+  const r = findRow(key); if (!r) return;
+  const faltan = Math.max(0, (Number(r.pend) || 0) - despRowCant(r));
+  const L = yaRemCand(r);
+  if (!L.length) { alert('No hay remitos registrados de este cliente y este código.'); return; }
+  const ops = L.map((x, i) => '<option value="' + i + '" data-c="' + Number(x.cantidad) + '">' + escHtml(String(x.comprobante || '').replace(/^REM /, '')) + ' · ' + fmtDiaIso(x.dia) + ' · ' + fmtN(x.cantidad) + ' u.</option>').join('');
+  window.__yaRem = { key, L };
+  showStockDialog('<h3>🔗 Ya salió por remito</h3><div class="text-dim" style="margin-bottom:12px; line-height:1.5;"><span style="color:#fff;">' + escHtml(r.descripcion || r.codigo) + '</span><br>' + escHtml(r.cliente) + ' · NV ' + escHtml(r.comprobante) + ' · Cód ' + escHtml(r.codigo) + '<br>Pendiente en SGA: ' + fmtN(r.pend) + ' u. · falta sacar del tablero: ' + fmtN(faltan) + ' u.</div>'
+    + '<div class="stock-field"><label>Remito en el que salió</label><select id="yr-rem" onchange="document.getElementById(\'yr-cant\').value = Math.min(' + faltan + ', Number(this.selectedOptions[0].dataset.c))">' + ops + '</select></div>'
+    + '<div class="stock-field"><label>Cantidad de este pedido</label><input type="number" id="yr-cant" value="' + Math.min(faltan, Number(L[0].cantidad)) + '" min="1" max="' + faltan + '" step="any"></div>'
+    + '<div class="text-dim" style="font-size:0.75rem; margin-bottom:10px;">Marca estas unidades como despachadas en el pedido para que salga del tablero. <b>No suma Kg</b> a Despachado: ya se sumaron al registrar el remito.</div>'
+    + '<div class="stock-actions"><button class="stock-btn-cancel" onclick="closeStockDialog()">Cancelar</button><button class="stock-btn-primary" id="yr-save" onclick="saveYaRemito()">✅ Confirmar</button></div>');
+}
+async function saveYaRemito() {
+  const S = window.__yaRem; if (!S) return;
+  const r = findRow(S.key); if (!r) return;
+  const faltan = Math.max(0, (Number(r.pend) || 0) - despRowCant(r));
+  const c = Number(document.getElementById('yr-cant').value);
+  if (!(c > 0) || c > faltan + 1e-9) { alert('La cantidad tiene que estar entre 1 y ' + faltan + '.'); return; }
+  const btn = document.getElementById('yr-save'); if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+  try {
+    const nuevo = Math.min(Number(r.pend) || 0, despCant(r.id) + c);
+    await dbRef.collection('despachado').doc(String(r.id)).set({ cant: nuevo, ts: new Date().toISOString() });
+    despachadoMap[String(r.id)] = { ...(despachadoMap[String(r.id)] || {}), cant: nuevo };
+    closeStockDialog();
+    try { rebuildData(); renderKpis(); applyFilters(); } catch (e) { console.warn(e); }
+    showToast('Listo: ' + fmtN(c) + ' u. marcadas como despachadas por remito (sin sumar Kg)', 'success');
+  } catch (e) {
+    console.error('No se pudo marcar como ya salido por remito:', e);
+    if (btn) { btn.disabled = false; btn.textContent = '✅ Confirmar'; }
+    alert('No se pudo guardar.' + (e && e.message ? ' ' + e.message : ''));
+  }
+}
 function escHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
