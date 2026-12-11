@@ -8698,7 +8698,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const recs = C.recetas.map(r => `<tr><td><b>${esc(recNom(r))}</b>${ALIAS[r.salida] ? `<div class="code">${esc(r.nombre)}</div>` : ''}</td><td>${nameCell(r.macho)}</td><td>${nameCell(r.hembra)}</td><td>${nameCell(r.salida)}</td><td>${puedePlanificar() ? btn('✏️ Editar', `cir_editReceta('${esc(r.id)}')`) + btn('🗑', `cir_delReceta('${esc(r.id)}')`) : ''}</td></tr>`).join('');
     const secOpen = id => (window.cirSecOpen && window.cirSecOpen[id] === true) ? 'open' : '';
     const secTog = id => `ontoggle="window.cirSecOpen=window.cirSecOpen||{};window.cirSecOpen['${id}']=this.open"`;
-    return `<details class="panel" id="sec-cal" ${secOpen('cal')} ${secTog('cal')}><summary style="cursor:pointer;"><div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;"><h2 style="display:inline-block;margin:0;">📅 Planificación por fecha (4 semanas)</h2><span onclick="event.stopPropagation()">${btn('🖨️ OT Mecanizado', `cir_imprimirPlan('mec')`)} ${btn('🖨️ OT Terminación', `cir_imprimirPlan('term')`)} ${btn('🖨️ OT Mecanizado rev. 2', `cir_imprimirPlan('mecOT')`)}${btn('🖨️ OT Terminación rev. 2', `cir_imprimirPlan('termOT')`)} ${puedePlanificar() ? btn('+ Nueva OT', 'cir_nuevoPlan()', 'pri') : ''}</span></div></summary>
+    return `<details class="panel" id="sec-cal" ${secOpen('cal')} ${secTog('cal')}><summary style="cursor:pointer;"><div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;"><h2 style="display:inline-block;margin:0;">📅 Planificación por fecha (4 semanas)</h2><span onclick="event.stopPropagation()">${btn('🖨️ OT Mecanizado rev. 2', `cir_imprimirPlan('mecOT')`)}${btn('🖨️ OT Terminación rev. 2', `cir_imprimirPlan('termOT')`)} ${puedePlanificar() ? btn('+ Nueva OT', 'cir_nuevoPlan()', 'pri') : ''}</span></div></summary>
         <div class="sub">Cuántos aros arma Mecanizado cada día. La entrega de Terminación se calcula sola: el día hábil anterior. Los días apagados no son hábiles y se saltan.</div><div class="week">${cells.map(cell).join('')}</div></details>
       <details class="panel" id="sec-planes" ${secOpen('planes')} ${secTog('planes')}><summary style="cursor:pointer;"><h2 style="display:inline-block;margin:0;">OT cargadas <span class="code">(${activos.length} pendientes)</span></h2></summary>${rows ? `<table><tr><th>Mecanizado arma</th><th>Terminación entrega</th><th>OT</th><th class="num">Aros</th><th class="num">Armados</th><th>Avance</th><th></th></tr>${rows}</table>` : '<div class="empty">Sin OT pendientes.</div>'}</details>
       ${cerPanelF()}
@@ -8840,9 +8840,11 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const valores = claves.map(k => (porClave[k] || []).reduce((a, m) => a + Number(m.cantidad), 0));
     const labels = claves.map(k => agrupar ? ('sem ' + diaCorto(k)) : diaCorto(k));
     const total = movs.reduce((a, m) => a + Number(m.cantidad), 0);
-    // Promedio por día hábil (sin sábados, domingos, feriados ni paradas de planta). Los días que todavía no pasaron no cuentan; hoy cuenta solo si ya hay armados.
+    // Promedio por día hábil (lunes a viernes sin feriados ni paradas, más los días no hábiles en que se armaron aros). Los días que todavía no pasaron no cuentan; hoy cuenta solo si ya hay armados.
     const hoyIso = TODAY(), conMovHoy = movs.some(m => (m.dia || String(m.ts).slice(0, 10)) === hoyIso);
-    const habiles = dias.filter(d => isBiz(d) && (d < hoyIso || (d === hoyIso && conMovHoy))).length;
+    // Un día cuenta como trabajado si es hábil O si ese día se armaron aros (puente, feriado o sábado trabajado).
+    const diasConArm = new Set(movs.map(m => m.dia || String(m.ts).slice(0, 10)));
+    const habiles = dias.filter(d => (isBiz(d) || diasConArm.has(d)) && (d < hoyIso || (d === hoyIso && conMovHoy))).length;
     const promTxt = habiles > 0 ? (total / habiles).toLocaleString('es-AR', { maximumFractionDigits: 1 }) : '—';
     C.armClaves = claves;
     const chartW = Math.max(360, claves.length * (agrupar ? 42 : 30));
@@ -8933,7 +8935,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
         ${puedeOperar() ? `<div class="row-actions" style="margin-top:8px;">${btn('Armar' + (max ? ' ' + max : ''), `cir_armar(${p.id})`, 'pri', !max)}${btn('Rechazar piezas…', `cir_rechazarPlan(${p.id})`, '', !(p.hold_macho || p.hold_hembra))}${puedePlanificar() ? btn('Cerrar…', `cir_cerrarPlan(${p.id})`) : ''}</div>` : ''}</div>`; };
     const proxRows = prox.slice(0, 12).map(p => `<tr><td><b>${fmt(p.fecha)}</b></td><td>${esc(recNom(rec(p.receta)))}</td><td class="num"><b>${pendPlan(p)}</b></td></tr>`).join('');
     const hayArmable = C.recetas.some(r => Math.min(stock(r.macho, 'mecanizado'), stock(r.hembra, 'mecanizado')) >= 1);
-    const acciones = (puedeOperar() || puedePlanificar()) ? `<div class="quick">${puedeOperar() ? btn('🧰 Armar aros fuera de OT…', 'cir_armarLibre()', hayArmable ? 'pri' : '') : ''}${puedePlanificar() ? btn('📋 Contar / ajustar stock', 'cir_ajustarMec()') : ''}${btn('🖨️ OT Mecanizado', `cir_imprimirPlan('mec')`)}${btn('🖨️ OT Terminación', `cir_imprimirPlan('term')`)}${btn('🖨️ OT Mecanizado rev. 2', `cir_imprimirPlan('mecOT')`)}${btn('🖨️ OT Terminación rev. 2', `cir_imprimirPlan('termOT')`)}</div>` : '';
+    const acciones = (puedeOperar() || puedePlanificar()) ? `<div class="quick">${puedeOperar() ? btn('🧰 Armar aros fuera de OT…', 'cir_armarLibre()', hayArmable ? 'pri' : '') : ''}${puedePlanificar() ? btn('📋 Contar / ajustar stock', 'cir_ajustarMec()') : ''}${btn('🖨️ OT Mecanizado rev. 2', `cir_imprimirPlan('mecOT')`)}${btn('🖨️ OT Terminación rev. 2', `cir_imprimirPlan('termOT')`)}</div>` : '';
     const alK = alertas('kanban'), rojos = alK.filter(x => nivel('kanban', x) === 'rojo').length, amar = alK.length - rojos;
     const sueltasN = Object.keys(C.stock.mecanizado || {}).filter(x => libre(x) > 0).length;
     const rechRec = C.rechazos.filter(r => (parse(hoy) - parse(r.dia)) / 86400000 <= 7).length;
