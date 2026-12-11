@@ -136,6 +136,11 @@
   .kpi-card .label { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
   .kpi-card .value { font-size: 1.35rem; font-weight: 700; margin-top: 4px; }
   .kpi-card .sub { font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; }
+  .kpi-lin { display: flex; flex-wrap: wrap; gap: 2px 9px; margin-top: 6px; font-size: 0.68rem; color: var(--text-muted); line-height: 1.3; }
+  .kpi-lin:empty { display: none; }
+  .kpi-lin span { white-space: nowrap; }
+  .kpi-lin i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: -0.5px; }
+  .kpi-lin strong { color: var(--text-main); font-weight: 600; }
   .kpi-card.ready { border-left: 4px solid var(--success); }
   .kpi-card.urgent { border-left: 4px solid var(--danger); }
   .kpi-card.process { border-left: 4px solid var(--warning); }
@@ -553,6 +558,7 @@
       <div class="label">🔥 En Moldeo / Fusión</div>
       <div class="value" id="kpi-moldeo" style="color: #38bdf8;">0</div>
       <div class="sub" id="kpi-moldeo-kg"></div>
+      <div class="kpi-lin" id="kpi-moldeo-lin" title="Kg por línea de producción (según la Ficha de modelos)"></div>
     </div>
     <div class="kpi-card ready" id="card-listas" onclick="setFilterFromCard('listas')" title="Click para filtrar En Terminación">
       <div class="label">🔧 En Terminación (Fundidas)</div>
@@ -578,6 +584,7 @@
       <div class="label">⏳ En Ingeniería de Producto</div>
       <div class="value" id="kpi-in-progress" style="color: #fbbf24;">0</div>
       <div class="sub" id="kpi-progress-kg"></div>
+      <div class="kpi-lin" id="kpi-ing-lin" title="Kg por línea de producción (según la Ficha de modelos). Lo que todavía no tiene ficha figura como Sin línea."></div>
     </div>
     <div class="kpi-card stock" id="card-kanban" onclick="window.cirCardOpen && cirCardOpen('kan')" title="Piezas del kanban en amarillo o rojo (hay que reponer) — click para abrir el Kanban">
       <div class="label">🏬 Kanban</div>
@@ -2203,6 +2210,52 @@ function formatDate(iso) {
 
 function kgSum(rows) {
   return rows.reduce((s, r) => s + (r.estado_general === 'Cancelado' ? 0 : r.kilos), 0);
+}
+
+// ---- Línea de producción (sale del campo "Área" de la Ficha de modelos / articulos_moldeo) ----
+// G = Línea grande, C = Línea chica, S = Modelo suelto, O = sin línea (centrifugado, ficha sin área o artículo sin ficha todavía)
+const LINEAS = [
+  { k: 'G', n: 'Línea grande', corto: 'Grande', c: '#38bdf8' },
+  { k: 'C', n: 'Línea chica', corto: 'Chica', c: '#fbbf24' },
+  { k: 'S', n: 'Modelo suelto', corto: 'Suelto', c: '#c084fc' },
+  { k: 'O', n: 'Sin línea', corto: 'Sin línea', c: '#64748b' },
+];
+const LINEA_COD = new Map();   // código de artículo → 'G' | 'C' | 'S' | 'O'
+let LINEA_ERR = false;         // si la ficha no se pudo leer, no se reintenta en cada refresco
+function lineaDeArea(area) { const a = String(area || '').toUpperCase(); return a.includes('GRANDE') ? 'G' : a.includes('CHICA') ? 'C' : a.includes('SUELTO') ? 'S' : 'O'; }
+function lineaDeCodigo(cod) { return LINEA_COD.get(String(cod || '')) || 'O'; }
+// trae solo la línea de los códigos que faltan (no baja toda la ficha); devuelve true si cargó algo nuevo
+async function cargarLineas(codigos) {
+  if (LINEA_ERR) return false;
+  const falt = [...new Set((codigos || []).map(c => String(c || '')).filter(c => c && !LINEA_COD.has(c)))];
+  if (!falt.length) return false;
+  try {
+    for (let i = 0; i < falt.length; i += 150) {
+      const ch = falt.slice(i, i + 150);
+      const { data, error } = await supabaseClient.from('articulos_moldeo').select('codigo,area').in('codigo', ch);
+      if (error) throw error;
+      (data || []).forEach(r => LINEA_COD.set(r.codigo, lineaDeArea(r.area)));
+      ch.forEach(c => { if (!LINEA_COD.has(c)) LINEA_COD.set(c, 'O'); });
+    }
+    return true;
+  } catch (e) { LINEA_ERR = true; console.warn('Línea de producción:', e && e.message); return false; }
+}
+// "Kg: ■ Grande 1.200 ■ Chica 800 ■ Suelto 450 ■ Sin línea 300" (los que no tienen Kg no aparecen)
+function lineasHtml(rows, keyFn, kgFn) {
+  const s = { G: 0, C: 0, S: 0, O: 0 };
+  rows.forEach(r => { const k = keyFn(r); s[k in s ? k : 'O'] += Number(kgFn(r)) || 0; });
+  const partes = LINEAS.filter(L => s[L.k] >= 0.5).map(L => `<span><i style="background:${L.c}"></i>${L.corto} <strong>${Math.round(s[L.k]).toLocaleString('es-AR')}</strong></span>`);
+  return partes.length ? '<span>Kg:</span>' + partes.join('') : '';
+}
+function renderLineasKpi(id, rows) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (rows.some(r => r.codigo && !LINEA_COD.has(String(r.codigo)))) {
+    cargarLineas(rows.map(r => r.codigo)).then(ok => { if (ok) renderLineasKpi(id, rows); });
+    return;
+  }
+  if (LINEA_ERR) { el.innerHTML = ''; return; }
+  el.innerHTML = lineasHtml(rows, r => lineaDeCodigo(r.codigo), r => r.estado_general === 'Cancelado' ? 0 : r.kilos);
 }
 
 function todayIso() {
@@ -3866,6 +3919,22 @@ function renderIndicadoresPanel() {
   const bkRot = !!bk && sem.length > 6;
   const semChart = (clave, nombre, color) => barChartSvg({ labels: semLabels, series: [{ name: nombre, color, values: sem.map(w => w.v[clave]) }], fadeOld: !bk, marcarUltimo: !bk, rotate: bkRot, labelEvery: bkEvery, h: bkRot ? 230 : undefined, det: clave });
   const tot8 = clave => fmtN(sem.reduce((a, w) => a + w.v[clave], 0));
+  // Moldeado apilado por línea de producción (según la Ficha de modelos): línea grande, línea chica, modelo suelto y, si falta ficha, sin línea
+  const molEv = eventosProd.filter(e => e.tipo === 'moldeado');
+  const molLinOk = (() => {
+    if (LINEA_ERR) return false;
+    if (molEv.some(e => e.codigo && !LINEA_COD.has(String(e.codigo)))) {
+      cargarLineas(molEv.map(e => e.codigo)).then(ok => { if (ok && document.getElementById('indicadores-body')) renderIndicadoresPanel(); });
+      return false;
+    }
+    return true;
+  })();
+  const kgvL = e => (indState.kgTipo === 'bruto' && Number(e.kg_bruto) > 0) ? Number(e.kg_bruto) : (Number(e.kg) || 0);
+  const molSeries = molLinOk ? LINEAS.map(L => ({ name: L.n, color: L.c, values: sem.map(w => molEv.filter(e => enRango(e.dia, w.r) && lineaDeCodigo(e.codigo) === L.k).reduce((a, e) => a + kgvL(e), 0)) })).filter(sr => sr.values.some(v => v > 0)) : [];
+  const molChart = molSeries.length
+    ? barChartSvg({ labels: semLabels, series: molSeries, stack: true, fadeOld: !bk, marcarUltimo: !bk, rotate: bkRot, labelEvery: bkEvery, h: bkRot ? 230 : undefined, det: 'molKg' })
+      + `<div class="text-dim" style="font-size:0.68rem; margin:2px 0 4px; display:flex; gap:12px; flex-wrap:wrap;">${molSeries.map(sr => `<span><span style="display:inline-block;width:10px;height:10px;background:${sr.color};border-radius:2px;vertical-align:-1px;"></span> ${sr.name} · ${fmtN(sr.values.reduce((a, v) => a + v, 0))} Kg</span>`).join('')}</div>`
+    : semChart('molKg', 'Moldeado', '#38bdf8');
   const desChart = () => barChartSvg({ labels: semLabels, series: hayNeg
     ? [{ name: 'Con remito', color: '#c084fc', values: sem.map(w => w.v.desKg - w.v.desNegKg) }, { name: 'En B (negro)', color: '#fbbf24', values: sem.map(w => w.v.desNegKg) }]
     : [{ name: 'Despachado', color: '#c084fc', values: sem.map(w => w.v.desKg) }],
@@ -3993,7 +4062,11 @@ function renderIndicadoresPanel() {
       return { titulo: '🚚 Despachado · ' + tSem(w), secs: neg.length ? [secMov('Con remito', dd.filter(d => !d.en_negro), kgNum, true), secMov('🅱 En B (negro)', neg, kgNum, true)] : [secMov('', dd, kgNum, true)] };
     });
     IND_DET.funKg = sem.map(w => ({ titulo: '🔥 Fundido · ' + tSem(w), secs: [secMov('', eventosProd.filter(e => e.tipo === 'fundido' && enRango(e.dia, w.r)), kgvE)] }));
-    IND_DET.molKg = sem.map(w => ({ titulo: '🧱 Moldeado · ' + tSem(w), secs: [secMov('', eventosProd.filter(e => e.tipo === 'moldeado' && enRango(e.dia, w.r)), kgvE)] }));
+    IND_DET.molKg = sem.map(w => {
+      const ev = molEv.filter(e => enRango(e.dia, w.r));
+      const secs = molSeries.length ? LINEAS.map(L => ({ L, a: ev.filter(e => lineaDeCodigo(e.codigo) === L.k) })).filter(x => x.a.length).map(x => secMov(x.L.n, x.a, kgvE)) : [secMov('', ev, kgvE)];
+      return { titulo: '🧱 Moldeado · ' + tSem(w), secs };
+    });
     IND_DET.recKg = sem.map(w => ({ titulo: '❌ Rechazo · ' + tSem(w), secs: [secRz('', rechazosList.filter(x => enRango(x.dia, w.r)))] }));
     IND_DET.ingdes = meses.map(m => ({ titulo: '📥 Ingresado vs despachado · ' + m.label, secs: [
       secMov('📥 Ingresado (pedidos nuevos)', eventosProd.filter(e => e.tipo === 'ingreso' && enRango(e.dia, m.r)), kgNum),
@@ -4064,7 +4137,7 @@ function renderIndicadoresPanel() {
     <div class="ind-grid">
       ${card(`🚚 Despachado por ${uni}`, `Kg · ${subPer} · total ${tot8('desKg')} Kg${hayNeg ? ' · <span style="color:#c084fc;">■</span> con remito <span style="color:#fbbf24;">■</span> en B (negro)' : ''}`, desChart())}
       ${card(`🔥 Fundido por ${uni}`, `Kg que pasaron a Terminación (más lo moldeado para kanban) · total ${tot8('funKg')} Kg`, hayFundidos ? semChart('funKg', 'Fundido', '#34d399') : '<div class="text-dim" style="padding:30px 8px; text-align:center; font-size:0.8rem;">Se empieza a registrar con la próxima actualización diaria de SGA.</div>')}
-      ${hayMoldeado ? card(`🧱 Moldeado por ${uni}`, `Kg ${indState.kgTipo === 'bruto' ? 'brutos' : 'netos'} moldeados (moldeo diario) · total ${tot8('molKg')} Kg`, semChart('molKg', 'Moldeado', '#38bdf8')) : ''}
+      ${hayMoldeado ? card(`🧱 Moldeado por ${uni}`, `Kg ${indState.kgTipo === 'bruto' ? 'brutos' : 'netos'} moldeados (moldeo diario) · total ${tot8('molKg')} Kg${molSeries.length ? ' · por línea de producción' : ''}`, molChart) : ''}
       ${card(`❌ Rechazo por ${uni}`, `Kg · total ${tot8('recKg')} Kg`, semChart('recKg', 'Rechazo', '#ef4444'))}
       ${card(`📥 Ingresado vs despachado por ${bk ? uni : 'mes'}`, `Kg · ${bk ? subPer : 'últimos 6 meses'} · <span style="color:#38bdf8;">■</span> ingresado <span style="color:#c084fc;">■</span> despachado`, ingDes + (hayIngresos ? '<div class="text-dim" style="font-size:0.66rem; padding:2px 2px 6px;">Los meses anteriores a la activación solo incluyen lo que sigue pendiente en SGA, así que quedan incompletos.</div>' : '<div class="text-dim" style="font-size:0.66rem; padding:2px 2px 6px;">Falta correr el SQL 007 para cargar los ingresos.</div>'))}
       ${card('📅 A despachar por mes (según fecha de entrega)', `Todo lo que falta despachar de los pedidos abiertos, agrupado por el mes de entrega · lo atrasado se suma en <b style="color:#ef4444;">${mesesDespFut[0].label}</b> · pedidos ${fmtN(totalDespFutKg)} Kg${EST ? ` · <b style="color:#7dd3fc;">+ ${fmtN(totalEstKg)} Kg estimados</b> (rayado: sale del promedio de ventas de las piezas de kanban, no son pedidos)` : ''}`, despPorMesChart, (window.cirConciliar && typeof puedeDividir === 'function' && (puedeDividir() || (CURRENT_PROFILE && CURRENT_PROFILE.es_admin))) ? `<button class="chip" title="Remitos de SGA que el tablero no tiene como despachados" onclick="cirConciliar()">🧾 Conciliar remitos</button>` : '')}
@@ -7226,6 +7299,7 @@ function showToast(message, kind) {
       const kgMoldeo = kgSum(moldeo);
       document.getElementById('kpi-moldeo').textContent = `${kgMoldeo.toLocaleString(undefined,{maximumFractionDigits:0})} Kg`;
       document.getElementById('kpi-moldeo-kg').textContent = `${moldeo.length} ítems`;
+      renderLineasKpi('kpi-moldeo-lin', moldeo);
 
       const listas = DATA.filter(r=>r.estado_general==='Fundido / En Terminación');
       const kgListasTotal = kgSum(listas);
@@ -7264,6 +7338,7 @@ function showToast(message, kind) {
       const kgEnfab = kgSum(enfab);
       document.getElementById('kpi-in-progress').textContent = `${kgEnfab.toLocaleString(undefined,{maximumFractionDigits:0})} Kg`;
       document.getElementById('kpi-progress-kg').textContent = `${enfab.length} ítems antes de moldeo`;
+      renderLineasKpi('kpi-ing-lin', enfab);
 
       const rep = DATA.filter(r=>r.es_repuesto);
       const kgRep = kgSum(rep);
@@ -10301,8 +10376,8 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const fun = sumL(ls, l => l.fundido), funKg = sumL(ls, l => l.fundido * kgU(l));
     const termCant = sumL(ls, l => Math.max(0, term(l))), termKg = sumL(ls, l => Math.max(0, term(l)) * kgU(l));
     const salioCant = sumL(ls, l => Number(l.terminado)), salioKg = sumL(ls, l => Number(l.terminado) * kgU(l));
-    const kpis = `<div class="kpis"><div class="kpi"><b>${nf(molKg, 0)} kg ${kgW}</b><span>moldeadas · ${nf(mol, 0)} piezas (se cuentan una sola vez)</span></div>
-      <div class="kpi"><b>${nf(pendKg, 0)} kg ${kgW}</b><span>pendientes de fusión · ${nf(pendCant, 0)} piezas</span></div>
+    const kpis = `<div class="kpis"><div class="kpi"><b>${nf(molKg, 0)} kg ${kgW}</b><span>moldeadas · ${nf(mol, 0)} piezas (se cuentan una sola vez)</span><div class="kpi-lin" title="Kg moldeados por línea de producción">${lineasHtml(ls, l => ({ '03': 'G', '04': 'C', '05': 'S' }[l.linea_prod] || 'O'), l => l.cant * kgU(l))}</div></div>
+      <div class="kpi"><b>${nf(pendKg, 0)} kg ${kgW}</b><span>pendientes de fusión · ${nf(pendCant, 0)} piezas</span><div class="kpi-lin" title="Kg pendientes de fusión por línea de producción">${lineasHtml(ls.filter(l => pend(l) > 0), l => ({ '03': 'G', '04': 'C', '05': 'S' }[l.linea_prod] || 'O'), l => pend(l) * kgU(l))}</div></div>
       <div class="kpi"><b>${nf(funKg, 0)} kg ${kgW}</b><span>fundidas confirmadas · ${nf(fun, 0)} piezas</span></div>
       <div class="kpi"><b>${nf(termKg, 0)} kg ${kgW}</b><span>en Terminación · ${nf(termCant, 0)} piezas</span></div>
       <div class="kpi"><b>${nf(salioKg, 0)} kg ${kgW}</b><span>ya salieron a su destino · ${nf(salioCant, 0)} piezas</span></div></div>`;
