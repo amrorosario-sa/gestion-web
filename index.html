@@ -639,6 +639,8 @@
         <select id="filter-client" onchange="applyFilters()">
           <option value="">Todos los Clientes</option>
         </select>
+        <button type="button" class="chip" id="btn-ocultar-cli" onclick="abrirOcultarClientes()" style="margin-top:6px; align-self:flex-start;" title="Sacar del listado a los clientes que ocupan mucho lugar (los totales de las tarjetas no cambian)">🙈 Ocultar clientes…</button>
+        <div id="cli-ocultos-bar" style="display:none; flex-wrap:wrap; gap:6px; margin-top:6px;"></div>
       </div>
       <div class="filter-group">
         <label>Material</label>
@@ -5409,6 +5411,60 @@ async function confirmAssignStock(key) {
   }
 }
 
+// ---- Ocultar clientes del listado de Pedidos (los totales de las tarjetas siguen completos) ----
+let clientesOcultos = new Set();
+try { const sv = JSON.parse(localStorage.getItem('ped_cli_ocultos') || '[]'); if (Array.isArray(sv)) clientesOcultos = new Set(sv.map(String)); } catch (e) { /* sin guardado local */ }
+let _cliLista = [];
+function guardarClientesOcultos() { try { localStorage.setItem('ped_cli_ocultos', JSON.stringify([...clientesOcultos])); } catch (e) { /* sin guardado local */ } }
+function renderClientesOcultos() {
+  const bar = document.getElementById('cli-ocultos-bar'), btn = document.getElementById('btn-ocultar-cli');
+  if (btn) btn.textContent = '🙈 Ocultar clientes…' + (clientesOcultos.size ? ' (' + clientesOcultos.size + ' oculto' + (clientesOcultos.size === 1 ? '' : 's') + ')' : '');
+  if (!bar) return;
+  if (!clientesOcultos.size) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+  bar.style.display = 'flex';
+  bar.innerHTML = '<span class="text-dim" style="font-size:0.72rem; align-self:center;">Ocultos:</span>'
+    + [...clientesOcultos].sort().map(c => `<span style="background:#1e293b; border:1px solid var(--card-border); border-radius:999px; padding:2px 4px 2px 10px; font-size:0.72rem; display:inline-flex; align-items:center; gap:4px;">${escHtml(c)} <button type="button" data-cli="${escHtml(c)}" onclick="cliMostrar(this.dataset.cli)" title="Volver a mostrar" style="background:transparent; border:none; color:#94a3b8; cursor:pointer; font-size:0.8rem; padding:0 5px;">✕</button></span>`).join('')
+    + '<button type="button" class="chip" onclick="cliMostrarTodos()" style="font-size:0.72rem;">Mostrar todos</button>';
+}
+function cliCambio() { guardarClientesOcultos(); renderClientesOcultos(); applyFilters(); }
+function cliMostrar(c) { clientesOcultos.delete(c); cliCambio(); const ov = document.getElementById('cli-ocultar-overlay'); if (ov && ov.style.display !== 'none') abrirOcultarClientes(true); }
+function cliMostrarTodos() { clientesOcultos.clear(); cliCambio(); const ov = document.getElementById('cli-ocultar-overlay'); if (ov && ov.style.display !== 'none') abrirOcultarClientes(true); }
+function cliToggle(i, on) { const c = _cliLista[i] && _cliLista[i][0]; if (c == null) return; if (on) clientesOcultos.add(c); else clientesOcultos.delete(c); cliCambio(); const ct = document.getElementById('cli-ocultar-cuenta'); if (ct) ct.textContent = clientesOcultos.size ? clientesOcultos.size + ' oculto' + (clientesOcultos.size === 1 ? '' : 's') : 'Ninguno oculto'; }
+function cliFiltrarLista(v) {
+  const q = indDetNorm(v || '');
+  document.querySelectorAll('#cli-ocultar-lista label').forEach(l => { l.style.display = !q || indDetNorm(l.dataset.nom).includes(q) ? 'flex' : 'none'; });
+}
+function abrirOcultarClientes(soloRefrescar) {
+  const cuenta = {};
+  DATA.forEach(r => { cuenta[r.cliente] = (cuenta[r.cliente] || 0) + 1; });
+  clientesOcultos.forEach(c => { if (!(c in cuenta)) cuenta[c] = 0; });
+  _cliLista = Object.entries(cuenta).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  let ov = document.getElementById('cli-ocultar-overlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'cli-ocultar-overlay';
+    ov.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.65); z-index:1500; align-items:center; justify-content:center; padding:12px;';
+    ov.onclick = e => { if (e.target === ov) ov.style.display = 'none'; };
+    document.body.appendChild(ov);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') ov.style.display = 'none'; });
+  }
+  const filas = _cliLista.map(([c, n], i) => `<label data-nom="${escHtml(c)}" style="display:flex; align-items:center; gap:10px; padding:7px 14px; border-bottom:1px solid #1e293b; cursor:pointer; font-size:0.82rem;"><input type="checkbox" ${clientesOcultos.has(c) ? 'checked' : ''} onchange="cliToggle(${i}, this.checked)" style="width:18px; height:18px; flex:none;"><span style="flex:1; min-width:0;">${escHtml(c)}</span><span class="text-dim" style="font-size:0.72rem; white-space:nowrap;">${n} ítem${n === 1 ? '' : 's'}</span></label>`).join('');
+  ov.innerHTML = `<div style="background:#0f172a; border:1px solid var(--card-border); border-radius:14px; width:min(520px,100%); max-height:88vh; display:flex; flex-direction:column;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--card-border);">
+      <div><div style="font-weight:700; color:#fff;">🙈 Ocultar clientes del listado</div><div class="text-dim" style="font-size:0.72rem; margin-top:2px;">Tildá los que no querés ver en Pedidos. Las tarjetas de arriba siguen contando todo. <span id="cli-ocultar-cuenta" style="color:#fbbf24;">${clientesOcultos.size ? clientesOcultos.size + ' oculto' + (clientesOcultos.size === 1 ? '' : 's') : 'Ninguno oculto'}</span></div></div>
+      <button onclick="document.getElementById('cli-ocultar-overlay').style.display='none'" style="background:transparent; border:1px solid var(--card-border); color:#cbd5e1; border-radius:8px; padding:3px 10px; cursor:pointer;">✕</button>
+    </div>
+    <div style="padding:10px 16px 6px;"><input type="search" id="cli-ocultar-q" placeholder="🔎 Buscar cliente…" oninput="cliFiltrarLista(this.value)" autocomplete="off" style="width:100%; box-sizing:border-box; background:#0b1220; border:1px solid var(--card-border); color:#e2e8f0; border-radius:8px; padding:8px 10px;"></div>
+    <div id="cli-ocultar-lista" style="overflow-y:auto; flex:1;">${filas}</div>
+    <div style="display:flex; justify-content:space-between; gap:10px; padding:10px 16px; border-top:1px solid var(--card-border);">
+      <button type="button" class="chip" onclick="cliMostrarTodos()">Mostrar todos</button>
+      <button type="button" class="chip active" onclick="document.getElementById('cli-ocultar-overlay').style.display='none'">Listo</button>
+    </div>
+  </div>`;
+  ov.style.display = 'flex';
+  if (!soloRefrescar) setTimeout(() => { const q = document.getElementById('cli-ocultar-q'); if (q) q.focus(); }, 50);
+}
+
 function initSelects() {
   const clientSel = document.getElementById('filter-client');
   const clients = [...new Set(DATA.map(d => d.cliente))].sort();
@@ -5417,6 +5473,7 @@ function initSelects() {
     opt.value = c; opt.textContent = c;
     clientSel.appendChild(opt);
   });
+  renderClientesOcultos();
   const matSel = document.getElementById('filter-material');
   const materials = [...new Set(DATA.map(d => d.material))].filter(m => m && m !== '-').sort();
   materials.forEach(m => {
@@ -5506,6 +5563,7 @@ function setFilterFromCard_direct(type) {
 
 function clearAllFilters() {
   document.getElementById('filter-search').value = '';
+  if (clientesOcultos.size) { clientesOcultos.clear(); guardarClientesOcultos(); renderClientesOcultos(); }
   document.getElementById('filter-client').value = '';
   document.getElementById('filter-material').value = '';
   document.getElementById('filter-area').value = '';
@@ -5725,6 +5783,7 @@ function applyFilters() {
       if (!match) return false;
     }
     if (client && row.cliente !== client) return false;
+    if (!client && clientesOcultos.size && clientesOcultos.has(row.cliente)) return false;   // ocultos por el usuario (si elige un cliente a mano, se muestra)
     if (material && row.material !== material) return false;
 
     if (area) {
