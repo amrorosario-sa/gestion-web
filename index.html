@@ -150,7 +150,7 @@
   .kpi-card.prep { border-left: 4px solid #2dd4bf; }
   .kpi-card.mecan { border-left: 4px solid var(--warning); }
   .kpi-card.stock { border-left: 4px solid #a5b4fc; }
-  .quick-chips .chip:not(.chip-clear) { display: none !important; }
+  .quick-chips.chips-main .chip:not(.chip-clear) { display: none !important; }   /* solo los filtros viejos de Pedidos (ahora van en el menú); los chips de Indicadores, Despachado, etc. se ven */
   .quick-chips { border-top: none; margin-top: 4px; padding-top: 0; }
   .kpi-card.priority-combo { cursor: default; }
   .kpi-card.priority-combo:hover { transform: none; box-shadow: none; border-color: var(--card-border); }
@@ -701,7 +701,7 @@
       </div>
     </div>
 
-    <div class="quick-chips">
+    <div class="quick-chips chips-main">
       <button class="chip active" id="chip-all" onclick="setChipFilter('all')">Ver Todo</button>
       <button class="chip" id="chip-moldeo" onclick="setChipFilter('moldeo')">🔥 En Moldeo / Fusión</button>
       <button class="chip" id="chip-listas" onclick="setChipFilter('listas')">🔧 En Terminación</button>
@@ -3932,6 +3932,8 @@ function renderIndicadoresPanel() {
     return true;
   })();
   const kgvL = e => (indState.kgTipo === 'bruto' && Number(e.kg_bruto) > 0) ? Number(e.kg_bruto) : (Number(e.kg) || 0);
+  // Fundido en Bruto: lo que viene sin peso bruto cargado se cuenta en neto (se avisa cuánto es)
+  const funSinBrutoKg = indState.kgTipo === 'bruto' ? eventosProd.filter(e => e.tipo === 'fundido' && !(Number(e.kg_bruto) > 0) && sem.some(w => enRango(e.dia, w.r))).reduce((a, e) => a + (Number(e.kg) || 0), 0) : 0;
   const molSeries = molLinOk ? LINEAS.map(L => ({ name: L.n, color: L.c, values: sem.map(w => molEv.filter(e => enRango(e.dia, w.r) && lineaDeCodigo(e.codigo) === L.k).reduce((a, e) => a + kgvL(e), 0)) })).filter(sr => sr.values.some(v => v > 0)) : [];
   const molChart = molSeries.length
     ? barChartSvg({ labels: semLabels, series: molSeries, stack: true, fadeOld: !bk, marcarUltimo: !bk, rotate: bkRot, labelEvery: bkEvery, h: bkRot ? 230 : undefined, det: 'molKg' })
@@ -4138,7 +4140,7 @@ function renderIndicadoresPanel() {
 
     <div class="ind-grid">
       ${card(`🚚 Despachado por ${uni}`, `Kg · ${subPer} · total ${tot8('desKg')} Kg${hayNeg ? ' · <span style="color:#c084fc;">■</span> con remito <span style="color:#fbbf24;">■</span> en B (negro)' : ''}`, desChart())}
-      ${card(`🔥 Fundido por ${uni}`, `Kg que pasaron a Terminación (más lo moldeado para kanban) · total ${tot8('funKg')} Kg`, hayFundidos ? semChart('funKg', 'Fundido', '#34d399') : '<div class="text-dim" style="padding:30px 8px; text-align:center; font-size:0.8rem;">Se empieza a registrar con la próxima actualización diaria de SGA.</div>')}
+      ${card(`🔥 Fundido por ${uni}`, `Kg ${indState.kgTipo === 'bruto' ? 'brutos' : 'netos'} que pasaron a Terminación (más lo moldeado para kanban) · total ${tot8('funKg')} Kg${funSinBrutoKg >= 1 ? ` · <span style="color:#fbbf24;" title="Esos registros no tienen peso bruto cargado, se cuentan en neto">⚠ ${fmtN(funSinBrutoKg)} Kg sin bruto cargado (contados en neto)</span>` : ''}`, hayFundidos ? semChart('funKg', 'Fundido', '#34d399') : '<div class="text-dim" style="padding:30px 8px; text-align:center; font-size:0.8rem;">Se empieza a registrar con la próxima actualización diaria de SGA.</div>')}
       ${hayMoldeado ? card(`🧱 Moldeado por ${uni}`, `Kg ${indState.kgTipo === 'bruto' ? 'brutos' : 'netos'} moldeados (moldeo diario) · total ${tot8('molKg')} Kg${molSeries.length ? ' · por línea de producción' : ''}`, molChart) : ''}
       ${card(`❌ Rechazo por ${uni}`, `Kg · total ${tot8('recKg')} Kg`, semChart('recKg', 'Rechazo', '#ef4444'))}
       ${card(`📥 Ingresado vs despachado por ${bk ? uni : 'mes'}`, `Kg · ${bk ? subPer : 'últimos 6 meses'} · <span style="color:#38bdf8;">■</span> ingresado <span style="color:#c084fc;">■</span> despachado`, ingDes + (hayIngresos ? '<div class="text-dim" style="font-size:0.66rem; padding:2px 2px 6px;">Los meses anteriores a la activación solo incluyen lo que sigue pendiente en SGA, así que quedan incompletos.</div>' : '<div class="text-dim" style="font-size:0.66rem; padding:2px 2px 6px;">Falta correr el SQL 007 para cargar los ingresos.</div>'))}
