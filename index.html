@@ -2148,6 +2148,7 @@ async function bootApp() {
   applySplitVisual();
   applyInspectorVisibility();
   applyFilters();
+  try { if (window.dmPrecargar) window.dmPrecargar(); } catch (e) { console.warn('Depósito de modelos:', e); }
   window.__bootOk = true; bootMsg(null);
   const __tot = performance.now() - __t0; window.__boot = { total: Math.round(__tot), pedidos: Math.round(__lap.pedidos || 0), tablas: Math.round(__lap.tablas || 0) };
   console.log('Carga inicial (ms):', window.__boot);
@@ -2889,6 +2890,8 @@ const SECCIONES_DEF = [
   ['fichas_moldeo', '📇 Ficha de modelos (Artículos): ver área, partes, montantes y noyos de cada pieza'],
   ['insumos', '📦 Stock Almacén: ver stock, consumo y alertas de compra'],
   ['insumos_editar', '📦 Stock Almacén: contar stock, cargar ingresos y consumos, puntos de pedido e insumos de cada aro'],
+  ['modelos', '🗃️ Depósito de modelos: ver qué modelos están en planta y cuáles salieron (también se marca en el listado de Pedidos)'],
+  ['modelos_editar', '🗃️ Depósito de modelos: cargar remitos de entrada y salida, vincular artículos y resolver dudas (hay que tener también el permiso de ver)'],
 ];
 // Agrupa SECCIONES_DEF para mostrarlas por lugar real en el tablero (antes era una sola
 // lista plana y mezclaba, por ejemplo, "Moldeo por día" bajo el nombre "Terminación" aunque
@@ -2902,6 +2905,7 @@ const SECCIONES_GRUPOS = [
   { g: '🔩 Mecanizado', items: ['circuito', 'prog_mecanizado', 'mec_stock', 'kan_mec'] },
   { g: '📦 Kanban y Stock', items: ['kan_aros'] },
   { g: '📦 Stock Almacén', items: ['insumos', 'insumos_editar'] },
+  { g: '🗃️ Depósito de modelos', items: ['modelos', 'modelos_editar'] },
   { g: '📥 Cargas', items: ['cargar_remitos', 'conciliar_remitos', 'cargar_moldeo'] },
   { g: '🧾 Despacho', items: ['hojas_pesada'] },
   { g: '💰 Comercial', items: ['ventas'] },
@@ -3003,7 +3007,7 @@ function aplicarAccesoPedidos() {
   document.body.classList.toggle('sin-pedidos', !!it);
   const navPedidos = document.getElementById('nav-pedidos');
   if (navPedidos) navPedidos.style.display = it ? 'none' : '';
-  if (it && !document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on, #ins-root.on') && window.sideGo) {
+  if (it && !document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on, #ins-root.on, #dm-root.on') && window.sideGo) {
     try { window.sideGo(it.id); } catch (e) { console.error('Pantalla de inicio:', e); }
   }
 }
@@ -3192,6 +3196,7 @@ const SIDE_GROUPS = [
   { id: 'mold', ic: '🧱', nombre: 'Moldeo', items: [
     { id: 'ter_mdia', ic: '🧱', t: 'Moldeo por día', sec: 'moldeo_dia', run: () => window.pfMoldeoOpen && window.pfMoldeoOpen() },
     { id: 'mold_fichas', ic: '📇', t: 'Ficha de modelos (Artículos)', sec: 'fichas_moldeo', run: () => window.fmOpen && window.fmOpen() },
+    { id: 'mold_modelos', ic: '🗃️', t: 'Depósito de modelos', sec: 'modelos', run: () => window.dmOpen && window.dmOpen() },
   ] },
   { id: 'fus', ic: '🔥', nombre: 'Fusión', items: [
     { id: 'c_parte', ic: '✅', t: 'Listas para fundir y Terminación', sec: 'parte_fusion', run: () => window.pfOpen && window.pfOpen('seg') },
@@ -3266,7 +3271,7 @@ window.sideBuild = () => {
   sideApplyPin();
 };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('side-open')) sideToggle(false); });
-setInterval(() => document.body.classList.toggle('mod-open', !!document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on, #ins-root.on')), 400);   // pantallas a pantalla completa abiertas: botón flotante ☰ para abrir el menú
+setInterval(() => document.body.classList.toggle('mod-open', !!document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on, #ins-root.on, #dm-root.on')), 400);   // pantallas a pantalla completa abiertas: botón flotante ☰ para abrir el menú
 if (window.matchMedia) { try { window.matchMedia('(min-width: 901px)').addEventListener('change', sideApplyPin); } catch (e) { /* navegador viejo */ } }
 const PANTALLAS_APARTE = ['indicadores', 'rechazo', 'replanificar', 'sgadesap'];
 function irAPantalla(tipo) {
@@ -6590,7 +6595,7 @@ function showToast(message, kind) {
           <td class="col-comprobante" data-label="Comprobante"><div class="font-bold">${escHtml(r.comprobante)}</div><div class="text-dim">OC: ${escHtml(r.oc)}</div></td>
           <td class="col-fecha" data-label="Fecha Entrega"><div class="font-bold">${formatDate(r.fecha_entrega)}</div></td>
           <td class="col-alerta" data-label="Alerta">${alertPill}</td>
-          <td class="col-descripcion" data-label="Descripción"><div>${repBadge}<span class="font-bold" style="color:#f1f5f9;">${escHtml(r.descripcion)}</span></div>${parteBadge}<div class="mobile-oc-mat">OC: ${escHtml(r.oc)} · Mat: ${escHtml(r.material)}</div><div class="text-dim">Mat: ${escHtml(r.material)} | ${r.kxu} Kg/u</div>${r.notas ? `<div class="text-dim" style="color:#fbbf24;">💬 ${escHtml(r.notas)}</div>` : ''}${dividirBtn}</td>
+          <td class="col-descripcion" data-label="Descripción"><div>${repBadge}<span class="font-bold" style="color:#f1f5f9;">${escHtml(r.descripcion)}</span></div>${parteBadge}${window.dmBadge ? window.dmBadge(r) : ''}<div class="mobile-oc-mat">OC: ${escHtml(r.oc)} · Mat: ${escHtml(r.material)}</div><div class="text-dim">Mat: ${escHtml(r.material)} | ${r.kxu} Kg/u</div>${r.notas ? `<div class="text-dim" style="color:#fbbf24;">💬 ${escHtml(r.notas)}</div>` : ''}${dividirBtn}</td>
           <td class="col-pend num" data-label="Pend." style="font-weight:600;" title="Pendiente de SGA (${r.pend.toLocaleString()}) ya descontado lo que esté Preparado para Despacho">${remainingPend(r).toLocaleString()}</td>
           <td class="col-kilos num" data-label="Kilos" style="font-weight:600; color: var(--accent);">${r.kilos.toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1})} Kg</td>
           <td class="col-estado" data-label="Estado / Área">${statusPill}${buildAvanceManualHtml(r)}</td>
@@ -10820,6 +10825,684 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
 </script>
 
 <script>
+/* ---- Depósito de modelos (v164): modelos de fundición y cajas de noyo que los clientes dejan en planta (SQL 067).
+        Lee: modelos_estado_v, modelos_movimientos, modelos_articulos y articulos_moldeo (catálogo de artículos para vincular).
+        Escribe solo por funciones dm_* (quien tenga "modelos_editar" o sea admin). Marca en Pedidos si el modelo de cada artículo está en planta. ---- */
+(function () {
+  const E = s => escHtml(s == null ? '' : String(s));
+  const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const fd = iso => iso ? String(iso).slice(8, 10) + '/' + String(iso).slice(5, 7) + '/' + String(iso).slice(0, 4) : 's/f';
+  const hoyIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const SIN_SQL = 'Falta correr el SQL 067 en Supabase (Depósito de modelos).';
+  const esSql = e => /modelos|schema cache|does not exist|Could not find/i.test((e && e.message) || String(e || ''));
+  const puede = () => typeof puedeVer === 'function' && puedeVer('modelos');
+  const edita = () => !!(typeof CURRENT_PROFILE !== 'undefined' && CURRENT_PROFILE && (CURRENT_PROFILE.es_admin || (Array.isArray(CURRENT_PROFILE.secciones) && CURRENT_PROFILE.secciones.includes('modelos_editar'))));
+  const LBL = { planta: 'En planta', duda: 'En duda', salio: 'Salió' };
+  const pill = st => '<span class="dm-pill ' + st + '">' + LBL[st] + '</span>';
+  const toast = (t, tipo) => { try { showToast(t, tipo); } catch (e) { alert(t); } };
+  const CODIGO_GENERICO = c => /^R99999999$/i.test(String(c || '').trim());   // código "comodín" de SGA: lo usan muchos artículos distintos, no se puede vincular
+
+  const D = {
+    ready: false, loading: false, err: null, mods: [], movs: [], links: [], arts: null, artsLoading: false,
+    byId: new Map(), movPorMod: new Map(), porCodigo: new Map(), artPorCod: new Map(),
+    tab: 'dep', f: 'todos', q: '', cli: '', lim: 200,
+    vmode: 'm', vf: 'todos', vq: '', vcli: '', sg: false, sgPick: {}, sgList: null,
+    sel: null, edit: false, unir: false, uq: '', link: null, pick: {}, lq: '',
+    rem: { tipo: 'E', num: '', fec: '', cli: '', lines: [] }, sess: [], busy: false, msg: null,
+  };
+  const emptyLine = () => ({ el: '', caja: 'No', cn: '', o: '' });
+  D.rem.lines = [emptyLine()];
+
+  const CSS = `#dm-root{position:fixed;inset:0;background:#0f172a;color:#e2e8f0;z-index:60;overflow:auto;display:none;font-size:14px;line-height:1.45;--card:#1e293b;--line:#334155;--dim:#94a3b8;--acc:#f97316;--ok:#34d399;--warn:#fbbf24;--bad:#f87171}
+#dm-root.on{display:block}#dm-root *{box-sizing:border-box}
+#dm-root .wrap{max-width:1250px;margin:0 auto;padding:14px 16px 50px}
+#dm-root h1{font-size:1.15rem;margin:0}#dm-root h2{font-size:1rem;margin:0 0 8px}#dm-root h3{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--dim);margin:16px 0 6px}
+#dm-root .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+#dm-root button,#dm-root select,#dm-root input,#dm-root textarea{font:inherit}
+#dm-root .btn{background:var(--card);border:1px solid var(--line);color:#e2e8f0;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:.85rem}
+#dm-root .btn.pri{background:var(--acc);color:#0f172a;border-color:var(--acc);font-weight:700}
+#dm-root .btn.sm{padding:4px 9px;font-size:.78rem}
+#dm-root .btn:disabled{opacity:.5;cursor:default}
+#dm-root .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+#dm-root .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+#dm-root .tile{background:var(--card);border:1px solid var(--line);border-left-width:5px;border-radius:10px;padding:10px 12px;text-align:left;color:inherit;cursor:pointer}
+#dm-root .tile.on{box-shadow:0 0 0 2px #e2e8f0 inset}
+#dm-root .tile b{display:block;font-size:1.4rem}#dm-root .tile span{font-size:.74rem;color:var(--dim)}
+#dm-root .tile.planta{border-left-color:var(--ok)}#dm-root .tile.planta b{color:var(--ok)}
+#dm-root .tile.duda{border-left-color:var(--warn)}#dm-root .tile.duda b{color:var(--warn)}
+#dm-root .tile.salio{border-left-color:var(--bad)}#dm-root .tile.salio b{color:var(--bad)}
+#dm-root .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px;overflow-x:auto}
+#dm-root .tab{background:none;border:0;border-bottom:3px solid transparent;color:var(--dim);padding:9px 14px;cursor:pointer;font-weight:600;white-space:nowrap}
+#dm-root .tab.on{color:#fff;border-bottom-color:var(--acc)}
+#dm-root .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+#dm-root .chip{background:var(--card);border:1px solid var(--line);color:#e2e8f0;padding:6px 11px;border-radius:999px;cursor:pointer;font-size:.8rem}
+#dm-root .chip.on{background:var(--acc);color:#0f172a;border-color:var(--acc);font-weight:700}
+#dm-root .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+#dm-root input,#dm-root select,#dm-root textarea{background:#0f172a;color:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
+#dm-root .bar input[type=search]{flex:1;min-width:220px}
+#dm-root .tw{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+#dm-root table{border-collapse:collapse;width:100%;font-size:.82rem}
+#dm-root th{position:sticky;top:0;background:#162033;text-align:left;font-size:.7rem;color:var(--dim);font-weight:600;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+#dm-root td{padding:7px 8px;border-bottom:1px solid #243247;vertical-align:top}
+#dm-root tr.row{cursor:pointer}#dm-root tr.row:hover td{background:#243247}
+#dm-root tr.s-planta td:first-child{box-shadow:inset 4px 0 0 var(--ok)}#dm-root tr.s-duda td:first-child{box-shadow:inset 4px 0 0 var(--warn)}#dm-root tr.s-salio td:first-child{box-shadow:inset 4px 0 0 var(--bad)}
+#dm-root .dim{color:var(--dim)}#dm-root .small{font-size:.76rem}#dm-root .bad{color:var(--bad)}#dm-root .ok{color:var(--ok)}#dm-root .warn{color:var(--warn)}#dm-root .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.78rem}
+#dm-root .dm-pill{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap;border:1px solid}
+#dm-root .dm-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+#dm-root .dm-pill.planta{color:var(--ok);background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.4)}
+#dm-root .dm-pill.duda{color:var(--warn);background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.4)}
+#dm-root .dm-pill.salio{color:var(--bad);background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.4)}
+#dm-root .tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:.7rem;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+#dm-root .tag.ok{color:var(--ok);border-color:var(--ok)}#dm-root .tag.warn{color:var(--warn);border-color:var(--warn)}
+#dm-root .achip{display:inline-block;font-size:.72rem;border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin:1px 3px 1px 0;white-space:nowrap}
+#dm-root .note{border-radius:8px;padding:9px 12px;font-size:.84rem;margin:10px 0;border:1px solid var(--line);background:#162033}
+#dm-root .note.ok{border-color:var(--ok);color:var(--ok)}#dm-root .note.warn{border-color:var(--warn);color:var(--warn)}#dm-root .note.bad{border-color:var(--bad);color:var(--bad)}
+#dm-root .row2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#dm-root .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+#dm-root .fld{display:flex;flex-direction:column;gap:3px}#dm-root .fld label{font-size:.72rem;color:var(--dim);font-weight:600}
+#dm-root .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#dm-root .seg button{background:var(--card);border:0;color:#e2e8f0;padding:8px 18px;cursor:pointer;font-weight:700}
+#dm-root .seg button.on.e{background:#059669;color:#fff}#dm-root .seg button.on.s{background:#dc2626;color:#fff}#dm-root .seg button.on.n{background:var(--acc);color:#0f172a}
+#dm-root .cols2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px}
+@media (max-width:860px){#dm-root .cols2{grid-template-columns:minmax(0,1fr)}}
+#dm-root .lines td{padding:5px 6px;border-bottom:0}#dm-root .lines input,#dm-root .lines select{width:100%}
+#dm-root .lh{font-size:.74rem;margin-top:3px}
+#dm-root .scrim{position:fixed;inset:0;background:rgba(2,6,23,.6);z-index:61}
+#dm-root .drawer{position:fixed;z-index:62;top:0;right:0;bottom:0;width:min(520px,100%);background:#0f172a;border-left:1px solid var(--line);overflow-y:auto;padding:16px 16px 30px}
+#dm-root .drawer h2{font-size:1.2rem;margin:10px 0 2px}
+#dm-root .lk{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:.84rem}
+#dm-root .pick{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:7px 4px;border-bottom:1px dashed var(--line);cursor:pointer;font-size:.84rem}
+#dm-root .tl{list-style:none;margin:8px 0 0;padding:0}
+#dm-root .tl li{display:grid;grid-template-columns:26px 1fr auto;gap:8px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:.84rem}
+#dm-root .ic{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;font-weight:700;font-size:.8rem}
+#dm-root .ic.E{background:rgba(52,211,153,.15);color:var(--ok)}#dm-root .ic.S{background:rgba(248,113,113,.15);color:var(--bad)}
+.dm-badge{margin-top:3px}
+@media (max-width:640px){#dm-root .wrap{padding:10px 10px 40px}}`;
+
+  /* ---------- datos ---------- */
+  async function pagina(tabla, cols, orden) {
+    const out = [];
+    for (let d = 0; ; d += 1000) {
+      const { data, error } = await supabaseClient.from(tabla).select(cols).order(orden).range(d, d + 999);
+      if (error) throw error;
+      out.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
+    return out;
+  }
+  const STOP = /^(para|con|segun|plano|nuevo|tipo|del|los|las|de)$/;
+  const tk = s => norm(s).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && (w.length > 1 || /\d/.test(w)) && !STOP.test(w));
+  const jac = (A, B) => { if (!A.size || !B.size) return 0; let n = 0; A.forEach(w => { if (B.has(w)) n++; }); return n / (A.size + B.size - n); };
+  const LEGAL = new Set(['sa', 's', 'a', 'srl', 'r', 'l', 'sas', 'saic', 'sh', 'de', 'y', 'e', 'sociedad', 'anonima', 'cia', 'hnos']);
+  const ckey = s => norm(s).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !LEGAL.has(w)).join('');
+  function lev(a, b) {
+    const m = a.length, n = b.length; if (!m || !n) return Math.max(m, n);
+    let p = Array.from({ length: n + 1 }, (_, j) => j);
+    for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
+    return p[n];
+  }
+  const cmCache = new Map();
+  function mismoCliente(a, b) {                                   // a y b son claves de cliente (ckey)
+    if (!a || !b) return false; if (a === b) return true;
+    const k = a < b ? a + '|' + b : b + '|' + a; if (cmCache.has(k)) return cmCache.get(k);
+    let r = false;
+    if (Math.min(a.length, b.length) >= 5 && (a.includes(b) || b.includes(a))) r = true;
+    else if (Math.abs(a.length - b.length) <= 3) r = 1 - lev(a, b) / Math.max(a.length, b.length) >= 0.85;
+    cmCache.set(k, r); return r;
+  }
+
+  function indexar() {
+    D.byId = new Map(D.mods.map(m => [m.id, m]));
+    D.movPorMod = new Map();
+    D.movs.forEach(z => { if (!D.movPorMod.has(z.modelo_id)) D.movPorMod.set(z.modelo_id, []); D.movPorMod.get(z.modelo_id).push(z); });
+    D.movPorMod.forEach(a => a.sort((x, y) => (x.fecha < y.fecha ? -1 : x.fecha > y.fecha ? 1 : (x.tipo === y.tipo ? x.id - y.id : (x.tipo === 'E' ? -1 : 1)))));
+    const lpm = new Map(); D.porCodigo = new Map();
+    D.links.forEach(l => { if (!lpm.has(l.modelo_id)) lpm.set(l.modelo_id, []); lpm.get(l.modelo_id).push(l.codigo); });
+    D.mods.forEach(m => {
+      m._cods = lpm.get(m.id) || [];
+      m._ck = ckey(m.cliente); m._t = new Set(tk(m.nombre));
+      m._b = norm(m.nombre + ' ' + m.cliente + ' ' + (D.movPorMod.get(m.id) || []).map(z => (z.remito || '') + ' ' + (z.nombre_remito || '')).join(' '));
+      m._cods.forEach(c => { if (!D.porCodigo.has(c)) D.porCodigo.set(c, []); D.porCodigo.get(c).push(m); });
+    });
+  }
+  async function cargar(forzar) {
+    if (D.loading || (D.ready && !forzar)) return;
+    D.loading = true; D.err = null; if (isOpen()) pintar();
+    try {
+      const [mods, movs, links] = await Promise.all([
+        pagina('modelos_estado_v', '*', 'id'),
+        pagina('modelos_movimientos', 'id,modelo_id,tipo,fecha,remito,cajas,obs,nombre_remito,duda,duda_motivo,origen', 'id'),
+        pagina('modelos_articulos', 'modelo_id,codigo', 'modelo_id'),
+      ]);
+      D.mods = mods; D.movs = movs; D.links = links; indexar(); D.ready = true;
+    } catch (e) { D.err = esSql(e) ? SIN_SQL : ('No se pudo leer: ' + ((e && e.message) || e)); D.ready = false; }
+    D.loading = false; if (isOpen()) pintar();
+  }
+  async function cargarArts() {
+    if (D.arts || D.artsLoading) return;
+    D.artsLoading = true;
+    try {
+      const rows = await pagina('articulos_moldeo', 'codigo,cliente,detalle,material', 'codigo');
+      D.arts = rows.filter(a => !CODIGO_GENERICO(a.codigo)).map(a => { a._ck = ckey(a.cliente); a._t = new Set(tk(a.detalle)); a._b = norm(a.codigo + ' ' + (a.detalle || '') + ' ' + (a.material || '') + ' ' + (a.cliente || '')); return a; });
+      D.artPorCod = new Map(D.arts.map(a => [a.codigo, a]));
+    } catch (e) { D.arts = []; D.artsErr = true; }
+    D.artsLoading = false; if (isOpen()) pintar();
+  }
+  const isOpen = () => { const r = document.getElementById('dm-root'); return !!(r && r.classList.contains('on')); };
+  const artDe = c => D.artPorCod.get(c) || null;
+  const artTxt = c => { const a = artDe(c); return '<span class="mono">' + E(c) + '</span>' + (a ? ' · ' + E(a.detalle) + (a.material ? ' · <b>' + E(a.material) + '</b>' : '') + '<div class="dim small">' + E(a.cliente) + '</div>' : (D.arts ? '<div class="dim small">Código que ya no figura en Artículos</div>' : '')); };
+
+  /* ---------- sugerencias (parecido de nombre) ---------- */
+  const scoreAM = (a, m) => { let s = jac(a._t, m._t); if (s > 0 && mismoCliente(a._ck, m._ck)) s += 0.15; return Math.min(1, s); };
+  function sugArts(m, n, min) {
+    if (!D.arts) return [];
+    const out = [];
+    D.arts.forEach(a => { if (m._cods.indexOf(a.codigo) >= 0) return; const s = scoreAM(a, m); if (s >= (min || 0.4)) out.push({ a, s }); });
+    return out.sort((x, y) => y.s - x.s).slice(0, n || 8);
+  }
+  function sugModels(a, n) {
+    return D.mods.map(m => ({ m, s: scoreAM(a, m) })).filter(x => x.s >= 0.4 && x.m._cods.indexOf(a.codigo) < 0).sort((x, y) => y.s - x.s).slice(0, n || 6);
+  }
+  function pendingPairs() {
+    if (!D.arts) return [];
+    const out = [];
+    D.mods.forEach(m => {
+      const c = [];
+      D.arts.forEach(a => { if (!mismoCliente(a._ck, m._ck) || m._cods.indexOf(a.codigo) >= 0) return; const s = scoreAM(a, m); if (s >= 0.5) c.push({ a, m, s }); });
+      c.sort((x, y) => y.s - x.s);
+      if (c.length) { const best = c[0].s; c.filter(x => x.s >= best - 0.08).slice(0, 6).forEach(x => out.push(x)); }
+    });
+    return out.sort((x, y) => y.s - x.s).slice(0, 80);
+  }
+  const pct = s => Math.round(s * 100) + '%';
+  const nArt = n => n + (n === 1 ? ' artículo' : ' artículos');
+
+  /* ---------- pantalla ---------- */
+  function ensureDom() {
+    if (document.getElementById('dm-root')) return;
+    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    const r = document.createElement('div'); r.id = 'dm-root'; r.innerHTML = '<div class="wrap" id="dm-wrap"></div><div id="dm-ov"></div>'; document.body.appendChild(r);
+    r.addEventListener('click', onClick); r.addEventListener('input', onInput); r.addEventListener('change', onChange);
+  }
+  const cnt = f => D.mods.filter(m => f === 'todos' || m.estado === f).length;
+  function tiles() {
+    return '<div class="tiles">' + [['planta', 'En planta'], ['duda', 'En duda'], ['salio', 'Salieron']].map(([k, t]) =>
+      `<button class="tile ${k}${D.f === k && D.tab === 'dep' ? ' on' : ''}" data-a="fil" data-v="${k}"><b>${cnt(k)}</b><span>${t}</span></button>`).join('') +
+      `<div class="tile" style="cursor:default"><b>${D.mods.length}</b><span>modelos en total</span></div>` +
+      `<div class="tile" style="cursor:default"><b>${D.mods.filter(m => m._cods.length).length}</b><span>con artículos vinculados</span></div></div>`;
+  }
+  function tabs() {
+    const T = [['dep', 'Depósito'], ...(edita() ? [['rem', 'Cargar remito']] : []), ['vin', 'Vínculos con artículos']];
+    return '<div class="tabs">' + T.map(([k, t]) => `<button class="tab${D.tab === k ? ' on' : ''}" data-a="tab" data-v="${k}">${t}</button>`).join('') + '</div>';
+  }
+  function pintar() {
+    const w = document.getElementById('dm-wrap'); if (!w) return;
+    let h = '<div class="top"><h1>🗃️ Depósito de modelos</h1><div class="row2"><button class="btn" data-a="recargar">↻ Actualizar</button><button class="btn" data-a="cerrar">✕ Cerrar</button></div></div>';
+    if (D.msg) h += '<div class="panel">' + D.msg + '</div>';
+    if (D.loading && !D.ready) h += '<div class="dim" style="padding:14px">Cargando modelos…</div>';
+    else if (D.err) h += '<div class="panel bad">' + E(D.err) + '</div>';
+    else if (D.ready) {
+      if (D.tab === 'rem' && !edita()) D.tab = 'dep';
+      h += tiles() + tabs() + '<div id="dm-body">' + cuerpo() + '</div>';
+    }
+    w.innerHTML = h;
+    if (D.ready) { if (D.tab === 'rem') { renderLines(); checkDup(); renderSess(); } if (D.tab === 'vin') { pintarVinTabla(); } }
+    pintarDrawer();
+  }
+  function cuerpo() { return D.tab === 'rem' ? remHtml() : D.tab === 'vin' ? vinHtml() : depHtml(); }
+
+  /* ----- Depósito ----- */
+  function depHtml() {
+    const cl = [...new Set(D.mods.map(m => m.cliente))].sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+    return '<div class="bar"><input id="dm-q" type="search" placeholder="Buscar modelo, cliente o Nº de remito (ej. cuerpo filtro, Thorsa, 2616)" value="' + E(D.q) + '" autocomplete="off">' +
+      '<select id="dm-cli"><option value="">Todos los clientes</option>' + cl.map(c => `<option${D.cli === c ? ' selected' : ''}>${E(c)}</option>`).join('') + '</select></div>' +
+      '<div class="chips">' + [['todos', 'Todos'], ['planta', 'En planta'], ['duda', 'En duda'], ['salio', 'Salieron']].map(([k, t]) => `<button class="chip${D.f === k ? ' on' : ''}" data-a="fil" data-v="${k}">${t} (${cnt(k)})</button>`).join('') + '</div>' +
+      '<div id="dm-lista">' + listaHtml() + '</div>';
+  }
+  function ultTxt(m) {
+    if (!m.ultima_fecha) return '<span class="dim">sin movimientos</span>';
+    const sin = !(D.movPorMod.get(m.id) || []).some(z => z.tipo === 'E');
+    return (m.ultimo_tipo === 'E' ? 'Entró ' : 'Salió ') + fd(m.ultima_fecha) + (m.ultimo_remito ? ' · remito ' + E(m.ultimo_remito) : '') + (sin ? ' <span class="dim">(sin entrada registrada)</span>' : '');
+  }
+  function listaHtml() {
+    const ws = norm(D.q).split(/\s+/).filter(Boolean);
+    const L = D.mods.filter(m => (D.f === 'todos' || m.estado === D.f) && (!D.cli || m.cliente === D.cli) && ws.every(x => m._b.includes(x)))
+      .sort((a, b) => ((b.ultima_fecha || '') < (a.ultima_fecha || '') ? -1 : (b.ultima_fecha || '') > (a.ultima_fecha || '') ? 1 : b.id - a.id));
+    let h = '<div class="dim small" style="margin-bottom:6px">' + L.length + ' de ' + D.mods.length + ' modelos' + (L.length > D.lim ? ' (se muestran ' + D.lim + ')' : '') + '</div>';
+    if (!L.length) return h + '<div class="dim" style="padding:14px">No hay modelos con ese filtro. Si el modelo no figura en ningún remito, cargá la entrada en “Cargar remito”.</div>';
+    h += '<div class="tw"><table><tr><th>Estado</th><th>Modelo</th><th>Cliente</th><th>Caja de noyo</th><th>Artículos</th><th>Último movimiento</th></tr>' +
+      L.slice(0, D.lim).map(m => `<tr class="row s-${m.estado}" data-a="open" data-id="${m.id}"><td>${pill(m.estado)}</td><td><b>${E(m.nombre)}</b>${m.tipo_modelo ? ' <span class="dim small">· ' + E(m.tipo_modelo) + '</span>' : ''}</td><td>${E(m.cliente)}</td><td>${m.caja_noyo ? m.caja_noyo + (m.caja_noyo > 1 ? ' cajas' : ' caja') : '<span class="dim">—</span>'}</td><td>${m._cods.length ? '<span class="tag ok">' + m._cods.length + (m._cods.length > 1 ? ' códigos' : ' código') + '</span>' : '<span class="dim">—</span>'}</td><td class="small">${ultTxt(m)}</td></tr>`).join('') + '</table></div>';
+    if (L.length > D.lim) h += '<div style="margin-top:10px"><button class="btn" data-a="mas">Ver 200 más</button></div>';
+    return h;
+  }
+
+  /* ----- Cargar remito ----- */
+  function allClients() {
+    const o = new Set(D.mods.map(m => m.cliente));
+    if (D.arts) D.arts.forEach(a => { if (a.cliente) o.add(a.cliente); });
+    return [...o].sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+  }
+  function remHtml() {
+    const R = D.rem;
+    if (!R.fec) R.fec = hoyIso();
+    if (!D.arts && !D.artsLoading) cargarArts();
+    return `<div class="cols2"><div class="panel"><h2>Nuevo remito</h2>
+      <div class="seg"><button class="e${R.tipo === 'E' ? ' on' : ''}" data-a="tipo" data-v="E">Entrada</button><button class="s${R.tipo === 'S' ? ' on' : ''}" data-a="tipo" data-v="S">Salida</button></div>
+      <p class="dim small" id="dm-rem-hint" style="margin:8px 0 12px">${remHint()}</p>
+      <div class="grid"><div class="fld"><label>Nº de remito</label><input id="dm-r-num" value="${E(R.num)}" placeholder="ej. 2750"></div>
+        <div class="fld"><label>Fecha</label><input id="dm-r-fec" type="date" value="${E(R.fec)}" max="${hoyIso()}"></div>
+        <div class="fld"><label>Cliente</label><input id="dm-r-cli" list="dm-dl-cli" value="${E(R.cli)}" placeholder="Elegí o escribí uno nuevo"><datalist id="dm-dl-cli">${allClients().map(c => '<option value="' + E(c) + '">').join('')}</datalist></div></div>
+      <div id="dm-r-warn"></div>
+      <h3>Elementos del remito</h3>
+      <div class="tw"><table class="lines"><thead><tr><th>Elemento / modelo</th><th>Caja de noyo</th><th>Cant. cajas</th><th>Observaciones</th><th></th></tr></thead><tbody id="dm-lines"></tbody></table></div>
+      <datalist id="dm-dl-mod"></datalist>
+      <div class="row2" style="margin-top:10px"><button class="btn sm" data-a="addline">+ Agregar elemento</button></div>
+      <div class="row2" style="margin-top:14px"><button class="btn pri" id="dm-guardar" data-a="guardar">Guardar remito</button><button class="btn" data-a="limpiar">Limpiar</button></div></div>
+      <div class="panel"><h2>Cargados en esta sesión</h2><div id="dm-sess"></div></div></div>`;
+  }
+  const remHint = () => D.rem.tipo === 'E' ? 'Entrada: el cliente trae modelos o cajas de noyo a la planta. Cada elemento queda “en planta” (verde).' : 'Salida: se devuelve o se envía un modelo. El elemento pasa a “salió” (rojo) con este Nº de remito.';
+  const normN = s => norm(s).replace(/\s+/g, ' ').trim();
+  const findModel = (cli, txt) => { const n = normN(txt); if (!n) return null; return D.mods.find(m => normN(m.cliente) === normN(cli) && normN(m.nombre) === n) || null; };
+  function lineHint(l, cli) {
+    if (!l.el.trim()) return '';
+    const m = findModel(cli, l.el);
+    if (!m) return '<span class="tag">Modelo nuevo</span> <span class="dim">se crea al guardar</span>';
+    let h = pill(m.estado) + ' <span class="dim">modelo existente</span>';
+    if (D.rem.tipo === 'S' && m.estado !== 'planta') h += '<div class="warn">⚠ Figura como “' + LBL[m.estado].toLowerCase() + '”. Se puede guardar igual.</div>';
+    if (D.rem.tipo === 'E' && m.estado === 'planta') h += '<div class="warn">⚠ Ya figura en planta. ¿Es otra unidad o una entrada duplicada?</div>';
+    return h;
+  }
+  function renderLines() {
+    const tb = document.getElementById('dm-lines'); if (!tb) return;
+    const cli = D.rem.cli.trim();
+    const dl = document.getElementById('dm-dl-mod'); if (dl) dl.innerHTML = D.mods.filter(m => !cli || normN(m.cliente) === normN(cli)).map(m => '<option value="' + E(m.nombre) + '">').join('');
+    tb.innerHTML = D.rem.lines.map((l, i) => `<tr data-i="${i}"><td><input class="l-el" data-i="${i}" value="${E(l.el)}" list="dm-dl-mod" placeholder="Nombre del modelo" aria-label="Elemento"><div class="lh" id="dm-lh-${i}">${lineHint(l, cli)}</div></td>
+      <td style="width:100px"><select class="l-caja" data-i="${i}"><option${l.caja === 'No' ? ' selected' : ''}>No</option><option${l.caja === 'Sí' ? ' selected' : ''}>Sí</option></select></td>
+      <td style="width:90px"><input class="l-cn" data-i="${i}" type="number" min="0" value="${E(l.cn)}"></td>
+      <td><input class="l-o" data-i="${i}" value="${E(l.o)}" placeholder="Opcional"></td>
+      <td style="width:44px">${D.rem.lines.length > 1 ? '<button class="btn sm" data-a="delline" data-i="' + i + '" aria-label="Quitar">✕</button>' : ''}</td></tr>`).join('');
+  }
+  function checkDup() {
+    const n = D.rem.num.trim(), cli = D.rem.cli.trim(), w = document.getElementById('dm-r-warn'); if (!w) return;
+    let h = '';
+    if (n && cli) {
+      const dup = D.movs.some(z => z.remito === n && z.tipo === D.rem.tipo && D.byId.get(z.modelo_id) && normN(D.byId.get(z.modelo_id).cliente) === normN(cli));
+      if (dup) h = '<div class="note warn">Ya hay un remito de ' + (D.rem.tipo === 'E' ? 'entrada' : 'salida') + ' Nº ' + E(n) + ' de este cliente. Revisá que no sea un duplicado: si repetís la misma línea, no se vuelve a cargar.</div>';
+    }
+    w.innerHTML = h;
+  }
+  function renderSess() {
+    const el = document.getElementById('dm-sess'); if (!el) return;
+    if (!D.sess.length) { el.innerHTML = '<p class="dim small">Todavía no cargaste ningún remito en esta sesión. Al guardar una entrada de un modelo nuevo, se abre la ventana para vincularlo con sus artículos.</p>'; return; }
+    el.innerHTML = D.sess.map(s => `<div style="border-bottom:1px solid var(--line);padding:9px 0"><div><span class="dm-pill ${s.tipo === 'E' ? 'planta' : 'salio'}">${s.tipo === 'E' ? 'Entrada' : 'Salida'}</span> <span class="mono">${E(s.num)}</span> · ${fd(s.fec)} · ${E(s.cli)}${s.omitidos ? ' <span class="warn small">· ' + s.omitidos + ' línea(s) ya estaban cargadas</span>' : ''}</div>` +
+      s.ids.map(id => { const m = D.byId.get(id); if (!m) return ''; const n = m._cods.length;
+        return `<div class="small" style="margin-top:6px"><button class="btn sm" data-a="open" data-id="${m.id}">${E(m.nombre)}</button> ${pill(m.estado)} ${n ? '<span class="tag ok">' + nArt(n) + ' vinculados</span>' : '<span class="tag warn">' + (s.nuevos.indexOf(id) >= 0 ? 'Modelo nuevo · falta vincular artículos' : 'Sin artículos vinculados') + '</span>'} <button class="btn sm" data-a="vinc" data-k="m" data-id="${m.id}">Vincular artículos</button></div>`; }).join('') + '</div>').join('');
+  }
+
+  /* ----- Vínculos ----- */
+  function vinHtml() {
+    if (!D.arts && !D.artsLoading) cargarArts();
+    if (D.artsLoading || !D.arts) return '<div class="dim" style="padding:14px">Cargando el catálogo de artículos…</div>';
+    if (D.artsErr || !D.arts.length) return '<div class="panel bad">No se pudo leer el catálogo de artículos (Ficha de modelos). Sin él no se pueden vincular modelos.</div>';
+    return '<div class="note">Un modelo físico sirve para varios artículos (código + material), y un artículo puede necesitar más de un modelo. Acá se vinculan por código de artículo; en Pedidos cada artículo muestra si su modelo está en planta.</div>' +
+      '<div class="panel" id="dm-sg"></div>' + sgHtmlInit() +
+      '<div class="bar"><div class="seg"><button class="n' + (D.vmode === 'm' ? ' on' : '') + '" data-a="vmode" data-v="m">Por modelo</button><button class="n' + (D.vmode === 'a' ? ' on' : '') + '" data-a="vmode" data-v="a">Por artículo</button></div>' +
+      '<input id="dm-vq" type="search" placeholder="Buscar por modelo, código, artículo o cliente" value="' + E(D.vq) + '" autocomplete="off"><select id="dm-vcli"><option value="">Todos los clientes</option>' + vinClientes() + '</select></div>' +
+      '<div class="chips">' + (D.vmode === 'm' ? [['todos', 'Todos'], ['sin', 'Sin artículos'], ['con', 'Con artículos']] : [['todos', 'Todos'], ['sin', 'Sin modelo'], ['con', 'Con modelo']]).map(([k, t]) => `<button class="chip${D.vf === k ? ' on' : ''}" data-a="vfil" data-v="${k}">${t}</button>`).join('') + '</div>' +
+      '<div id="dm-vlista"></div>';
+  }
+  function sgHtmlInit() { setTimeout(pintarSg, 0); return ''; }
+  function vinClientes() {
+    const cl = [...new Set((D.vmode === 'm' ? D.mods.map(m => m.cliente) : D.arts.filter(a => D.porCodigo.has(a.codigo) || true).map(a => a.cliente)).filter(Boolean))].sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+    return cl.map(c => `<option${D.vcli === c ? ' selected' : ''}>${E(c)}</option>`).join('');
+  }
+  function pintarSg() {
+    const el = document.getElementById('dm-sg'); if (!el) return;
+    if (!D.sg) {
+      el.innerHTML = '<h2>Sugerencias automáticas</h2><p class="dim small" style="margin:0 0 10px">El sistema compara el nombre de cada modelo con el de los artículos del mismo cliente y arma una lista de posibles vínculos. Vos revisás y marcás cuáles son correctos; no vincula nada solo.</p>' + (edita() ? '<button class="btn pri" data-a="sgopen">Revisar sugerencias</button>' : '<span class="dim small">Solo quien tiene el permiso de cargar y vincular puede confirmarlas.</span>');
+      return;
+    }
+    const ps = D.sgList || [];
+    let h = '<h2>Sugerencias automáticas</h2><p class="dim small" style="margin:0 0 8px">Ordenadas de más a menos parecidas. Quedaron marcadas solo las que coinciden casi exacto (85 % o más). Revisalas: el parecido de nombre ayuda pero no confirma.</p>';
+    if (!ps.length) h += '<div class="note ok">No quedan sugerencias pendientes.</div>';
+    ps.forEach(x => { const k = x.m.id + ':' + x.a.codigo;
+      h += `<label class="pick"><input type="checkbox" data-sg="${E(k)}"${D.sgPick[k] ? ' checked' : ''}><span><b>${E(x.m.nombre)}</b> ${pill(x.m.estado)} <span class="dim small">${E(x.m.cliente)}</span><br>→ <span class="mono">${E(x.a.codigo)}</span> · ${E(x.a.detalle)} · <b>${E(x.a.material || '—')}</b> <span class="tag${x.s >= .85 ? ' ok' : ''}">${pct(x.s)}</span></span></label>`; });
+    h += '<div class="row2" style="margin-top:12px"><button class="btn pri" id="dm-sggo" data-a="sggo"></button><button class="btn" data-a="sgclose">Cerrar</button></div>';
+    el.innerHTML = h; updSg();
+  }
+  function updSg() { const n = Object.keys(D.sgPick).filter(k => D.sgPick[k]).length, b = document.getElementById('dm-sggo'); if (!b) return; b.textContent = n ? 'Vincular ' + n + (n === 1 ? ' marcado' : ' marcados') : 'Marcá al menos uno'; b.disabled = !n; }
+  function pintarVinTabla() {
+    const el = document.getElementById('dm-vlista'); if (!el || !D.arts) return;
+    const ws = tk(D.vq); let h = '';
+    if (D.vmode === 'm') {
+      const L = D.mods.filter(m => (!D.vcli || m.cliente === D.vcli) && (D.vf === 'todos' || (D.vf === 'sin' ? !m._cods.length : m._cods.length)) &&
+        (!ws.length || ws.every(w => (m._b + ' ' + m._cods.join(' ')).includes(w))))
+        .sort((a, b) => (!a._cods.length) - (!b._cods.length) || (a.nombre.toLowerCase() < b.nombre.toLowerCase() ? -1 : 1));
+      h += '<div class="dim small" style="margin-bottom:6px">' + L.length + ' modelos · ' + D.mods.filter(m => m._cods.length).length + ' de ' + D.mods.length + ' con artículos vinculados' + (L.length > 150 ? ' (se muestran 150)' : '') + '</div>';
+      h += '<div class="tw"><table><tr><th>Estado</th><th>Modelo</th><th>Cliente</th><th>Artículos vinculados</th><th></th></tr>' + L.slice(0, 150).map(m =>
+        `<tr class="row s-${m.estado}" data-a="vinc" data-k="m" data-id="${m.id}"><td>${pill(m.estado)}</td><td><b>${E(m.nombre)}</b></td><td>${E(m.cliente)}</td><td>${m._cods.length ? m._cods.map(c => { const a = artDe(c); return '<span class="achip" title="' + E(a ? a.detalle : '') + '"><span class="mono">' + E(c) + '</span>' + (a && a.material ? ' ' + E(a.material) : '') + '</span>'; }).join('') : '<span class="tag warn">Sin artículos</span>'}</td><td><span class="btn sm">${m._cods.length ? 'Editar' : 'Vincular'}</span></td></tr>`).join('') + '</table></div>';
+    } else {
+      const sinFiltro = !ws.length && !D.vcli && D.vf !== 'con';
+      if (sinFiltro) { el.innerHTML = '<div class="dim" style="padding:14px">Hay ' + D.arts.length.toLocaleString('es-AR') + ' artículos. Buscá por código, descripción o cliente, elegí un cliente, o filtrá “Con modelo”.</div>'; return; }
+      const L = D.arts.filter(a => (!D.vcli || a.cliente === D.vcli) && (D.vf === 'todos' || (D.vf === 'sin' ? !D.porCodigo.has(a.codigo) : D.porCodigo.has(a.codigo))) && (!ws.length || ws.every(w => a._b.includes(w))));
+      h += '<div class="dim small" style="margin-bottom:6px">' + L.length + ' artículos' + (L.length > 150 ? ' (se muestran 150)' : '') + '</div>';
+      h += '<div class="tw"><table><tr><th>Cliente</th><th>Código</th><th>Artículo</th><th>Material</th><th>Modelo vinculado</th><th></th></tr>' + L.slice(0, 150).map(a => {
+        const ms = D.porCodigo.get(a.codigo) || [];
+        return `<tr class="row" data-a="vinc" data-k="a" data-id="${E(a.codigo)}"><td>${E(a.cliente)}</td><td class="mono">${E(a.codigo)}</td><td>${E(a.detalle)}</td><td>${E(a.material || '—')}</td><td>${ms.length ? ms.map(m => '<div>' + pill(m.estado) + ' <b>' + E(m.nombre) + '</b></div>').join('') : '<span class="tag warn">Sin modelo</span>'}</td><td><span class="btn sm">${ms.length ? 'Editar' : 'Vincular'}</span></td></tr>`; }).join('') + '</table></div>';
+    }
+    el.innerHTML = h;
+  }
+
+  /* ----- drawers ----- */
+  function pintarDrawer() {
+    const ov = document.getElementById('dm-ov'); if (!ov) return;
+    ov.innerHTML = D.link ? drawerLink() : (D.sel != null ? drawerDetalle() : '');
+    if (D.link) updPick();
+  }
+  function estadoNota(m) {
+    const l = m.ultima_fecha;
+    if (m.estado_manual) return '<div class="note">Estado confirmado a mano: <b>' + LBL[m.estado_manual].toLowerCase() + '</b>' + (m.estado_manual_nota ? ' · ' + E(m.estado_manual_nota) : '') + '.</div>';
+    if (m.estado === 'planta') return '<div class="note ok">Está en planta desde el ' + fd(m.ultima_entrada || l) + (m.ultimo_remito && m.ultimo_tipo === 'E' ? ' (remito ' + E(m.ultimo_remito) + ')' : '') + '.</div>';
+    if (m.estado === 'salio') return '<div class="note bad">Salió el ' + fd(l) + (m.ultimo_remito ? ' con el remito <b>' + E(m.ultimo_remito) + '</b>' : '') + '. No está en planta.</div>';
+    return '<div class="note warn"><b>No hay certeza.</b> ' + E(m.duda_motivo || 'No se pudo determinar con el último movimiento.') + '</div>';
+  }
+  function drawerDetalle() {
+    const m = D.byId.get(D.sel); if (!m) { D.sel = null; return ''; }
+    const movs = (D.movPorMod.get(m.id) || []).slice().reverse(), ed = edita();
+    if (m._cods.length && !D.arts && !D.artsLoading) cargarArts();
+    let h = '<div class="scrim" data-a="cerrardr"></div><aside class="drawer" role="dialog" aria-label="Detalle del modelo"><div class="row2" style="justify-content:space-between"><span>' + pill(m.estado) + '</span><button class="btn sm" data-a="cerrardr">Cerrar ✕</button></div>';
+    if (D.edit) {
+      h += '<h2>Editar modelo</h2><div class="grid" style="margin-top:8px"><div class="fld"><label>Nombre</label><input id="dm-e-n" value="' + E(m.nombre) + '"></div><div class="fld"><label>Cliente</label><input id="dm-e-c" value="' + E(m.cliente) + '" list="dm-dl-cli2"><datalist id="dm-dl-cli2">' + allClients().map(c => '<option value="' + E(c) + '">').join('') + '</datalist></div><div class="fld"><label>Cajas de noyo</label><input id="dm-e-j" type="number" min="0" value="' + (m.caja_noyo || 0) + '"></div><div class="fld"><label>Tipo de modelo</label><input id="dm-e-t" value="' + E(m.tipo_modelo || '') + '" placeholder="madera, plástico, telgopor…"></div></div><div class="row2" style="margin-top:10px"><button class="btn pri" data-a="guardaredit" data-id="' + m.id + '">Guardar</button><button class="btn" data-a="editar" data-v="0">Cancelar</button></div>';
+    } else {
+      h += '<h2>' + E(m.nombre) + '</h2><div class="dim small">' + E(m.cliente) + (m.tipo_modelo ? ' · modelo de ' + E(m.tipo_modelo) : '') + (m.caja_noyo ? ' · ' + m.caja_noyo + (m.caja_noyo > 1 ? ' cajas' : ' caja') + ' de noyo' : '') + '</div>';
+    }
+    h += estadoNota(m);
+    // dudas sin resolver (agrupadas por nombre de remito)
+    const dud = movs.filter(z => z.duda), gr = new Map(); dud.forEach(z => { const k = normN(z.nombre_remito || ''); if (!gr.has(k)) gr.set(k, z); });
+    if (dud.length) {
+      h += '<h3>Para resolver</h3>';
+      [...gr.values()].forEach(z => { const otro = z.nombre_remito && normN(z.nombre_remito) !== normN(m.nombre);
+        h += '<div class="note warn" style="margin:6px 0">Remito <b>' + E(z.remito || 's/n') + '</b> del ' + fd(z.fecha) + ': ' + (otro ? 'el remito dice «' + E(z.nombre_remito) + '», que no es igual a este modelo. ' : '') + E(z.duda_motivo || '') +
+          (ed ? '<div class="row2" style="margin-top:6px"><button class="btn sm" data-a="resolver" data-mv="' + z.id + '" data-v="1">Sí, es este modelo</button>' + (otro ? '<button class="btn sm" data-a="resolver" data-mv="' + z.id + '" data-v="0">Es otro modelo</button>' : '') + '</div>' : '') + '</div>'; });
+    }
+    if (ed && m.estado === 'duda') h += '<div class="row2"><button class="btn sm" data-a="confirmar" data-id="' + m.id + '" data-v="planta">Confirmar: está en planta</button><button class="btn sm" data-a="confirmar" data-id="' + m.id + '" data-v="salio">Confirmar: ya salió</button></div>';
+    if (ed && m.estado_manual) h += '<div class="row2" style="margin-top:6px"><button class="btn sm" data-a="confirmar" data-id="' + m.id + '" data-v="">Sacar la confirmación a mano</button></div>';
+    if (ed) h += '<div class="row2" style="margin-top:12px"><button class="btn sm" data-a="prefill" data-t="E" data-id="' + m.id + '">Cargar entrada</button><button class="btn sm" data-a="prefill" data-t="S" data-id="' + m.id + '">Cargar salida</button><button class="btn sm" data-a="editar" data-v="1">Editar datos</button><button class="btn sm" data-a="unir" data-v="1">Es el mismo que otro modelo…</button></div>';
+    if (ed && D.unir) {
+      const ws = tk(D.uq), L = D.mods.filter(x => x.id !== m.id && (!ws.length ? mismoCliente(x._ck, m._ck) : ws.every(w => x._b.includes(w)))).slice(0, 8);
+      h += '<div class="panel" style="margin-top:10px"><b>¿Con cuál se une?</b><div class="dim small" style="margin:4px 0">Los movimientos y artículos de este registro pasan al que elijas, y este registro se borra.</div><input id="dm-uq" type="search" style="width:100%" placeholder="Buscar el otro modelo" value="' + E(D.uq) + '"><div id="dm-ulist">' + unirLista(L) + '</div><button class="btn sm" style="margin-top:8px" data-a="unir" data-v="0">Cancelar</button></div>';
+    }
+    h += '<h3>Artículos vinculados</h3>';
+    if (m._cods.length) m._cods.forEach(c => { h += '<div class="lk"><div>' + artTxt(c) + '</div>' + (ed ? '<button class="btn sm" data-a="unl" data-m="' + m.id + '" data-c="' + E(c) + '" aria-label="Quitar vínculo">✕</button>' : '') + '</div>'; });
+    else h += '<div class="dim small">Todavía no tiene artículos vinculados. Sin vínculo, Pedidos no puede avisar si este modelo está en planta.</div>';
+    if (m._cods.length > 1) h += '<div class="dim small" style="margin-top:6px">Mismo modelo, distinto código según el material.</div>';
+    if (ed) h += '<div class="row2" style="margin-top:10px"><button class="btn sm pri" data-a="vinc" data-k="m" data-id="' + m.id + '">+ Vincular artículos</button></div>';
+    h += '<h3>Historial de remitos</h3><ul class="tl">' + movs.map(z => `<li><span class="ic ${z.tipo}">${z.tipo === 'E' ? '↓' : '↑'}</span><div><div><b>${z.tipo === 'E' ? 'Entrada' : 'Salida'}</b> · ${fd(z.fecha)}${z.remito ? ' · remito <span class="mono">' + E(z.remito) + '</span>' : ' · sin Nº de remito'}</div>${z.cajas ? '<div class="dim small">' + z.cajas + (z.cajas > 1 ? ' cajas' : ' caja') + ' de noyo</div>' : ''}${z.nombre_remito && normN(z.nombre_remito) !== normN(m.nombre) ? '<div class="dim small">Figura como: ' + E(z.nombre_remito) + '</div>' : ''}${z.obs ? '<div class="small">' + E(z.obs) + '</div>' : ''}${z.duda ? '<div class="warn small">⚠ ' + E(z.duda_motivo || 'en duda') + '</div>' : ''}</div>${ed && (z.origen === 'sistema' || (CURRENT_PROFILE && CURRENT_PROFILE.es_admin)) ? '<button class="btn sm" data-a="delmov" data-id="' + z.id + '" title="Borrar esta línea" aria-label="Borrar">🗑</button>' : '<span></span>'}</li>`).join('') + '</ul></aside>';
+    return h;
+  }
+  const unirLista = L => L.length ? L.map(x => `<div class="lk"><div><b>${E(x.nombre)}</b> ${pill(x.estado)}<div class="dim small">${E(x.cliente)}</div></div><button class="btn sm" data-a="unirpick" data-id="${x.id}">Unir con este</button></div>`).join('') : '<div class="dim small" style="padding:6px 0">No hay modelos con ese texto.</div>';
+
+  function updPick() {
+    const n = Object.keys(D.pick).filter(k => D.pick[k]).length, b = document.getElementById('dm-lkgo'); if (!b) return;
+    b.textContent = n ? 'Vincular ' + nArt(n) : 'Marcá al menos un artículo'; b.disabled = !n;
+  }
+  function artLabel(a, extra) {
+    return '<label class="pick"><input type="checkbox" data-pk="' + E(a.codigo) + '"' + (D.pick[a.codigo] ? ' checked' : '') + '><span><span class="mono">' + E(a.codigo) + '</span> · ' + E(a.detalle) + ' · <b>' + E(a.material || '—') + '</b><span class="dim small"> · ' + E(a.cliente || '') + '</span>' + (extra || '') + '</span></label>';
+  }
+  function modRow(m, s) { return '<div class="lk"><div><b>' + E(m.nombre) + '</b> ' + pill(m.estado) + '<div class="dim small">' + E(m.cliente) + (s != null ? ' · ' + pct(s) + ' de parecido' : '') + '</div></div><button class="btn sm pri" data-a="lkn" data-id="' + m.id + '">Vincular</button></div>'; }
+  function lkRes() {
+    const L = D.link, q = tk(D.lq); if (!L) return '';
+    if (!q.length) return '<div class="dim small" style="padding:6px 0">Escribí para buscar entre ' + (L.kind === 'm' ? D.arts.length.toLocaleString('es-AR') + ' artículos del catálogo.' : D.mods.length + ' modelos del depósito.') + '</div>';
+    if (L.kind === 'm') {
+      const m = D.byId.get(L.id);
+      const r = D.arts.filter(a => m._cods.indexOf(a.codigo) < 0 && q.every(w => a._b.includes(w))).slice(0, 12);
+      return r.map(a => artLabel(a)).join('') || '<div class="dim small" style="padding:6px 0">No hay artículos con ese texto.</div>';
+    }
+    const a = artDe(L.id), have = (D.porCodigo.get(L.id) || []).map(x => x.id);
+    const r = D.mods.filter(m => have.indexOf(m.id) < 0 && q.every(w => m._b.includes(w))).slice(0, 10);
+    return r.map(m => modRow(m, null)).join('') || '<div class="dim small" style="padding:6px 0">No hay modelos con ese texto.</div>';
+  }
+  function drawerLink() {
+    const L = D.link, head = '<div class="scrim" data-a="cerrardr"></div><aside class="drawer" role="dialog" aria-label="Vincular">';
+    if (L.kind === 'm') {
+      const m = D.byId.get(L.id); if (!m) { D.link = null; return ''; }
+      const sug = sugArts(m, 8);
+      let h = head + '<div class="row2" style="justify-content:space-between"><span>' + pill(m.estado) + '</span><button class="btn sm" data-a="cerrardr">Cerrar ✕</button></div><h2>Vincular artículos</h2><div><b>' + E(m.nombre) + '</b></div><div class="dim small">' + E(m.cliente) + '</div>';
+      h += '<div class="note">Un mismo modelo sirve para varios códigos: marcá todos los materiales que se fabrican con él. Quedaron marcados los que coinciden casi exacto con el nombre.</div>';
+      h += '<h3>Ya vinculados (' + m._cods.length + ')</h3>' + (m._cods.length ? m._cods.map(c => '<div class="lk"><div>' + artTxt(c) + '</div><button class="btn sm" data-a="unl" data-m="' + m.id + '" data-c="' + E(c) + '">✕</button></div>').join('') : '<div class="dim small">Ninguno todavía.</div>');
+      h += '<h3>Sugeridos por parecido de nombre</h3>' + (sug.length ? sug.map(x => artLabel(x.a, ' <span class="tag' + (x.s >= .85 ? ' ok' : '') + '">' + pct(x.s) + '</span>')).join('') : '<div class="dim small">No hay artículos parecidos. Buscalo abajo.</div>');
+      h += '<h3>Buscar otro artículo</h3><input id="dm-lq" type="search" style="width:100%" placeholder="Código, descripción, material o cliente" value="' + E(D.lq) + '" autocomplete="off"><div id="dm-lkres">' + lkRes() + '</div>';
+      h += '<div class="row2" style="margin-top:14px"><button class="btn pri" id="dm-lkgo" data-a="lkgo">Marcá al menos un artículo</button></div><p class="dim small" style="margin-top:8px">El parecido de nombre es una ayuda, no una confirmación: revisá cada código antes de vincular.</p></aside>';
+      return h;
+    }
+    const a = artDe(L.id); if (!a) { D.link = null; return ''; }
+    const ms = D.porCodigo.get(a.codigo) || [], sug = sugModels(a, 6);
+    return head + '<div class="row2" style="justify-content:space-between"><span class="tag">Artículo</span><button class="btn sm" data-a="cerrardr">Cerrar ✕</button></div><h2>Vincular modelo</h2><div><b>' + E(a.detalle) + '</b></div><div class="dim small"><span class="mono">' + E(a.codigo) + '</span> · ' + E(a.material || '—') + ' · ' + E(a.cliente || '') + '</div>' +
+      '<div class="note">Un artículo puede necesitar más de un modelo (por ejemplo cuerpo y tapa, o macho y hembra). Vinculá todos los que hagan falta.</div><h3>Modelos vinculados (' + ms.length + ')</h3>' +
+      (ms.length ? ms.map(m => '<div class="lk"><div><b>' + E(m.nombre) + '</b> ' + pill(m.estado) + '<div class="dim small">' + E(m.cliente) + '</div></div><button class="btn sm" data-a="unl" data-m="' + m.id + '" data-c="' + E(a.codigo) + '">✕</button></div>').join('') : '<div class="dim small">Ninguno todavía.</div>') +
+      '<h3>Sugeridos por parecido de nombre</h3>' + (sug.length ? sug.map(x => modRow(x.m, x.s)).join('') : '<div class="dim small">No hay modelos parecidos. Buscalo abajo o cargá la entrada del modelo en Cargar remito.</div>') +
+      '<h3>Buscar otro modelo</h3><input id="dm-lq" type="search" style="width:100%" placeholder="Nombre del modelo o cliente" value="' + E(D.lq) + '" autocomplete="off"><div id="dm-lkres">' + lkRes() + '</div></aside>';
+  }
+
+  /* ---------- acciones ---------- */
+  async function rpc(fn, args) {
+    const { data, error } = await supabaseClient.rpc(fn, args);
+    if (error) { const e = new Error(esSql(error) && /function|schema cache|does not exist|Could not find/i.test(error.message || '') ? SIN_SQL : (error.message || String(error))); throw e; }
+    return data;
+  }
+  async function recargarYPintar() { await cargar(true); pintar(); }
+  const sortAZ = (a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+
+  function abrirVinculo(kind, id) {
+    D.link = { kind, id: kind === 'm' ? Number(id) : id }; D.lq = ''; D.pick = {}; D.sel = null; D.edit = false; D.unir = false;
+    if (kind === 'm') {
+      const pre = () => { const m = D.byId.get(D.link && D.link.id); if (m) sugArts(m, 8).forEach(x => { if (x.s >= 0.85) D.pick[x.a.codigo] = true; }); };
+      if (D.arts) { pre(); pintar(); } else { pintar(); cargarArts().then(() => { if (D.link && D.link.kind === 'm') { pre(); pintar(); } }); }
+    } else { if (!D.arts) cargarArts(); pintar(); }
+  }
+  function cerrarDrawers() { D.sel = null; D.link = null; D.edit = false; D.unir = false; D.pick = {}; D.lq = ''; pintar(); }
+
+  async function guardarRemito() {
+    const R = D.rem, num = R.num.trim(), cli = R.cli.trim();
+    const lineas = R.lines.filter(l => l.el.trim());
+    if (!num) return toast('Falta el Nº de remito', 'error');
+    if (!R.fec) return toast('Falta la fecha', 'error');
+    if (!cli) return toast('Falta el cliente', 'error');
+    if (!lineas.length) return toast('Cargá al menos un elemento', 'error');
+    if (D.busy) return; D.busy = true;
+    const b = document.getElementById('dm-guardar'); if (b) { b.disabled = true; b.textContent = 'Guardando…'; }
+    try {
+      const res = await rpc('dm_cargar_remito', {
+        p_tipo: R.tipo, p_remito: num, p_fecha: R.fec, p_cliente: cli,
+        p_lineas: lineas.map(l => ({ nombre: l.el.trim(), cajas: l.caja === 'Sí' ? (Math.max(1, parseInt(l.cn, 10) || 1)) : 0, obs: l.o.trim() })),
+      });
+      const ids = [], nuevos = [];
+      ((res && res.modelos) || []).forEach(x => { if (ids.indexOf(x.modelo_id) < 0) ids.push(x.modelo_id); if (x.nuevo && nuevos.indexOf(x.modelo_id) < 0) nuevos.push(x.modelo_id); });
+      await cargar(true);
+      D.sess.unshift({ tipo: R.tipo, num, fec: R.fec, cli, ids, nuevos, omitidos: (res && res.omitidos) || 0 });
+      R.num = ''; R.lines = [emptyLine()];
+      toast('Remito ' + num + ' guardado (' + ids.length + (ids.length === 1 ? ' elemento' : ' elementos') + ')' + (res && res.omitidos ? ' · ' + res.omitidos + ' ya estaba(n) cargado(s)' : ''), 'success');
+      if (R.tipo === 'E' && nuevos.length) { await cargarArts(); abrirVinculo('m', nuevos[0]); }
+      else pintar();
+    } catch (e) { toast(e.message, 'error'); const b2 = document.getElementById('dm-guardar'); if (b2) { b2.disabled = false; b2.textContent = 'Guardar remito'; } }
+    D.busy = false;
+  }
+
+  async function vincularMarcados() {
+    const L = D.link; if (!L || L.kind !== 'm') return;
+    const cods = Object.keys(D.pick).filter(k => D.pick[k]); if (!cods.length) return;
+    try { await rpc('dm_vincular', { p_modelo: L.id, p_codigos: cods }); toast('Vinculados ' + nArt(cods.length), 'success'); D.link = null; D.pick = {}; D.lq = ''; await recargarYPintar(); }
+    catch (e) { toast(e.message, 'error'); }
+  }
+  async function sugerenciasGo() {
+    const por = new Map();
+    Object.keys(D.sgPick).filter(k => D.sgPick[k]).forEach(k => { const i = k.indexOf(':'); const mid = Number(k.slice(0, i)), cod = k.slice(i + 1); if (!por.has(mid)) por.set(mid, []); por.get(mid).push(cod); });
+    if (!por.size) return;
+    const b = document.getElementById('dm-sggo'); if (b) { b.disabled = true; b.textContent = 'Vinculando…'; }
+    let n = 0;
+    try {
+      for (const [mid, cods] of por) { await rpc('dm_vincular', { p_modelo: mid, p_codigos: cods }); n += cods.length; }
+      toast('Vinculados ' + nArt(n), 'success');
+    } catch (e) { toast(e.message + (n ? ' (se vincularon ' + n + ' antes del error)' : ''), 'error'); }
+    await cargar(true); D.sgPick = {}; D.sgList = pendingPairs(); D.sgList.forEach(x => { if (x.s >= 0.85) D.sgPick[x.m.id + ':' + x.a.codigo] = true; }); pintar();
+  }
+
+  const ACC = {
+    cerrar: () => window.dmClose(),
+    recargar: async () => { D.arts = null; D.artsErr = false; await cargar(true); if (D.tab === 'vin' || D.link || D.tab === 'rem') cargarArts(); toast('Datos actualizados', 'success'); },
+    tab: (_, t) => { D.tab = t.getAttribute('data-v'); D.sel = null; D.link = null; pintar(); },
+    fil: (_, t) => { const v = t.getAttribute('data-v'); if (t.classList.contains('tile')) D.f = (D.f === v && D.tab === 'dep') ? 'todos' : v; else D.f = v; D.tab = 'dep'; D.lim = 200; pintar(); },
+    mas: () => { D.lim += 200; const l = document.getElementById('dm-lista'); if (l) l.innerHTML = listaHtml(); },
+    open: (_, t) => { D.sel = Number(t.getAttribute('data-id')); D.edit = false; D.unir = false; D.link = null; pintarDrawer(); },
+    cerrardr: () => cerrarDrawers(),
+    prefill: (_, t) => {
+      const m = D.byId.get(Number(t.getAttribute('data-id'))); if (!m || !edita()) return;
+      D.rem = { tipo: t.getAttribute('data-t'), num: '', fec: hoyIso(), cli: m.cliente, lines: [{ el: m.nombre, caja: m.caja_noyo ? 'Sí' : 'No', cn: m.caja_noyo ? String(m.caja_noyo) : '', o: '' }] };
+      D.tab = 'rem'; D.sel = null; pintar();
+    },
+    confirmar: async (_, t) => {
+      const v = t.getAttribute('data-v');
+      try { await rpc('dm_confirmar_estado', { p_modelo: Number(t.getAttribute('data-id')), p_estado: v || null, p_nota: null }); toast(v ? 'Estado confirmado' : 'Confirmación quitada', 'success'); await recargarYPintar(); }
+      catch (e) { toast(e.message, 'error'); }
+    },
+    resolver: async (_, t) => {
+      const esEste = t.getAttribute('data-v') === '1';
+      try { await rpc('dm_resolver_duda', { p_mov: Number(t.getAttribute('data-mv')), p_es_este: esEste }); toast(esEste ? 'Listo: es este modelo' : 'Listo: se separó como otro modelo', 'success'); await recargarYPintar(); }
+      catch (e) { toast(e.message, 'error'); }
+    },
+    delmov: async (_, t) => {
+      if (!window.confirm('¿Borrar esta línea del historial de remitos? No se puede deshacer.')) return;
+      try { await rpc('dm_borrar_movimiento', { p_id: Number(t.getAttribute('data-id')) }); toast('Línea borrada', 'success'); await recargarYPintar(); }
+      catch (e) { toast(e.message, 'error'); }
+    },
+    editar: (_, t) => { D.edit = t.getAttribute('data-v') === '1'; D.unir = false; pintarDrawer(); },
+    guardaredit: async (_, t) => {
+      const g = id => (document.getElementById(id) || {}).value || '';
+      const nombre = g('dm-e-n').trim(), cli = g('dm-e-c').trim();
+      if (!nombre || !cli) return toast('El nombre y el cliente no pueden quedar vacíos', 'error');
+      try { await rpc('dm_editar_modelo', { p_modelo: Number(t.getAttribute('data-id')), p_nombre: nombre, p_cliente: cli, p_cajas: Math.max(0, parseInt(g('dm-e-j'), 10) || 0), p_tipo: g('dm-e-t').trim() || null }); D.edit = false; toast('Modelo actualizado', 'success'); await recargarYPintar(); }
+      catch (e) { toast(e.message, 'error'); }
+    },
+    unir: (_, t) => { D.unir = t.getAttribute('data-v') === '1'; D.uq = ''; pintarDrawer(); },
+    unirpick: async (_, t) => {
+      const origen = D.sel, destino = Number(t.getAttribute('data-id')), mo = D.byId.get(origen), md = D.byId.get(destino);
+      if (!mo || !md) return;
+      if (!window.confirm('¿Unir «' + mo.nombre + '» dentro de «' + md.nombre + '»?\nLos movimientos y artículos pasan a «' + md.nombre + '» y «' + mo.nombre + '» se borra. No se puede deshacer.')) return;
+      try { await rpc('dm_unir_modelos', { p_destino: destino, p_origen: origen }); D.unir = false; D.sel = destino; toast('Modelos unidos', 'success'); await recargarYPintar(); }
+      catch (e) { toast(e.message, 'error'); }
+    },
+    vinc: (_, t) => {
+      const k = t.getAttribute('data-k'), id = t.getAttribute('data-id');
+      if (!edita()) { if (k === 'm') { D.sel = Number(id); D.edit = false; pintarDrawer(); } else toast('Solo quien tiene el permiso de cargar y vincular puede vincular artículos', 'error'); return; }
+      abrirVinculo(k, id);
+    },
+    unl: async (_, t) => {
+      try { await rpc('dm_desvincular', { p_modelo: Number(t.getAttribute('data-m')), p_codigo: t.getAttribute('data-c') }); toast('Vínculo quitado', 'success'); await recargarYPintar(); }
+      catch (e) { toast(e.message, 'error'); }
+    },
+    lkgo: () => vincularMarcados(),
+    lkn: async (_, t) => {
+      const L = D.link; if (!L || L.kind !== 'a') return;
+      try { await rpc('dm_vincular', { p_modelo: Number(t.getAttribute('data-id')), p_codigos: [L.id] }); toast('Modelo vinculado', 'success'); await cargar(true); D.lq = ''; pintar(); }
+      catch (e) { toast(e.message, 'error'); }
+    },
+    sgopen: async () => {
+      D.sg = true; D.sgList = null; D.sgPick = {}; pintarSg();
+      if (!D.arts) await cargarArts();
+      D.sgList = pendingPairs(); D.sgList.forEach(x => { if (x.s >= 0.85) D.sgPick[x.m.id + ':' + x.a.codigo] = true; }); pintarSg();
+    },
+    sggo: () => sugerenciasGo(),
+    sgclose: () => { D.sg = false; pintarSg(); },
+    vmode: (_, t) => { D.vmode = t.getAttribute('data-v'); D.vf = 'todos'; D.vcli = ''; pintar(); },
+    vfil: (_, t) => { D.vf = t.getAttribute('data-v'); pintar(); },
+    tipo: (_, t) => { D.rem.tipo = t.getAttribute('data-v'); pintar(); },
+    addline: () => { D.rem.lines.push(emptyLine()); renderLines(); const i = document.querySelectorAll('#dm-lines .l-el'); if (i.length) i[i.length - 1].focus(); },
+    delline: (_, t) => { D.rem.lines.splice(Number(t.getAttribute('data-i')), 1); if (!D.rem.lines.length) D.rem.lines = [emptyLine()]; renderLines(); },
+    limpiar: () => { D.rem = { tipo: D.rem.tipo, num: '', fec: hoyIso(), cli: '', lines: [emptyLine()] }; pintar(); },
+    guardar: () => guardarRemito(),
+  };
+  function onClick(e) {
+    const t = e.target.closest('[data-a]'); if (!t || !e.currentTarget.contains(t)) return;
+    const f = ACC[t.getAttribute('data-a')]; if (f) { if (t.tagName === 'A') e.preventDefault(); f(e, t); }
+  }
+  function onInput(e) {
+    const t = e.target, id = t.id || '', c = t.classList;
+    if (id === 'dm-q') { D.q = t.value; D.lim = 200; const l = document.getElementById('dm-lista'); if (l) l.innerHTML = listaHtml(); }
+    else if (id === 'dm-vq') { D.vq = t.value; pintarVinTabla(); }
+    else if (id === 'dm-r-num') { D.rem.num = t.value; checkDup(); }
+    else if (id === 'dm-r-fec') { D.rem.fec = t.value; }
+    else if (id === 'dm-r-cli') { D.rem.cli = t.value; renderLines(); checkDup(); }
+    else if (id === 'dm-lq') { D.lq = t.value; const r = document.getElementById('dm-lkres'); if (r) r.innerHTML = lkRes(); }
+    else if (id === 'dm-uq') {
+      D.uq = t.value; const m = D.byId.get(D.sel); if (!m) return;
+      const ws = tk(D.uq), L = D.mods.filter(x => x.id !== m.id && (!ws.length ? mismoCliente(x._ck, m._ck) : ws.every(w => x._b.includes(w)))).slice(0, 8);
+      const l = document.getElementById('dm-ulist'); if (l) l.innerHTML = unirLista(L);
+    }
+    else if (c.contains('l-el')) { const i = Number(t.getAttribute('data-i')); D.rem.lines[i].el = t.value; const h = document.getElementById('dm-lh-' + i); if (h) h.innerHTML = lineHint(D.rem.lines[i], D.rem.cli.trim()); }
+    else if (c.contains('l-cn')) { D.rem.lines[Number(t.getAttribute('data-i'))].cn = t.value; }
+    else if (c.contains('l-o')) { D.rem.lines[Number(t.getAttribute('data-i'))].o = t.value; }
+  }
+  function onChange(e) {
+    const t = e.target, id = t.id || '', c = t.classList;
+    if (id === 'dm-cli') { D.cli = t.value; D.lim = 200; const l = document.getElementById('dm-lista'); if (l) l.innerHTML = listaHtml(); }
+    else if (id === 'dm-vcli') { D.vcli = t.value; pintarVinTabla(); }
+    else if (id === 'dm-r-fec') { D.rem.fec = t.value; }
+    else if (c.contains('l-caja')) {
+      const i = Number(t.getAttribute('data-i')), l = D.rem.lines[i]; l.caja = t.value;
+      if (l.caja === 'Sí' && !l.cn) l.cn = '1'; if (l.caja === 'No') l.cn = '';
+      const inp = document.querySelector('#dm-lines .l-cn[data-i="' + i + '"]'); if (inp) inp.value = l.cn;
+    }
+    else if (t.hasAttribute && t.hasAttribute('data-pk')) { D.pick[t.getAttribute('data-pk')] = t.checked; updPick(); }
+    else if (t.hasAttribute && t.hasAttribute('data-sg')) { D.sgPick[t.getAttribute('data-sg')] = t.checked; updSg(); }
+  }
+
+  /* ---------- API pública ---------- */
+  const OTROS = '#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on, #ins-root.on';
+  function refrescarPedidos() { try { if (typeof applyFilters === 'function') applyFilters(); } catch (e) { /* tabla todavía no armada */ } }
+  window.dmOpen = () => {
+    if (!puede()) return;
+    ensureDom();
+    document.querySelectorAll(OTROS).forEach(el => el.classList.remove('on'));
+    document.getElementById('dm-root').classList.add('on');
+    D.msg = null; D.sel = null; D.link = null; pintar(); cargar(true);
+  };
+  window.dmClose = () => {
+    const r = document.getElementById('dm-root'); if (r) r.classList.remove('on');
+    if (window.sideMarcar) window.sideMarcar(null);
+    refrescarPedidos();
+  };
+  window.dmPrecargar = () => { if (puede()) cargar(false).then(() => { if (D.ready && !isOpen()) refrescarPedidos(); }); };
+
+  // Marca para el listado de Pedidos: ¿el modelo de este artículo está en planta?
+  window.dmBadge = r => {
+    try {
+      if (!D.ready || !puede() || !r) return '';
+      const cod = String(r.codigo == null ? '' : r.codigo).trim();
+      if (!cod || CODIGO_GENERICO(cod)) return '';
+      const ms = D.porCodigo.get(cod); if (!ms || !ms.length) return '';
+      const rango = { planta: 0, duda: 1, salio: 2 };
+      const peor = ms.reduce((a, m) => (rango[m.estado] > rango[a] ? m.estado : a), 'planta');
+      const clase = { planta: 'pill-ready', duda: 'pill-warning', salio: 'pill-danger' }[peor];
+      const det = m => m.nombre + ' (' + m.cliente + '): ' + (m.estado === 'planta' ? 'en planta' : m.estado === 'salio' ? 'salió ' + fd(m.ultima_fecha) + (m.ultimo_remito ? ' con el remito ' + m.ultimo_remito : '') : 'en duda — ' + (m.duda_motivo || 'sin certeza'));
+      const title = E(ms.map(det).join('\n'));
+      let txt;
+      if (ms.length === 1) {
+        const m = ms[0];
+        txt = m.estado === 'planta' ? '🗃️ Modelo en planta' : m.estado === 'salio' ? '🗃️ Modelo NO está en planta · salió ' + fd(m.ultima_fecha) + (m.ultimo_remito ? ' (rem. ' + E(m.ultimo_remito) + ')' : '') : '🗃️ Modelo en duda: confirmar si está en planta';
+      } else {
+        const n = ms.filter(m => m.estado === 'planta').length;
+        txt = '🗃️ Modelos: ' + n + ' de ' + ms.length + ' en planta' + (peor === 'salio' ? ' · falta alguno' : peor === 'duda' ? ' · hay dudas' : '');
+      }
+      return '<div class="dm-badge"><span class="pill ' + clase + '" title="' + title + '" style="white-space:normal">' + txt + '</span></div>';
+    } catch (e) { return ''; }
+  };
+
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && isOpen() && (D.link || D.sel != null)) cerrarDrawers(); });
+  setInterval(() => { try { const r = document.getElementById('dm-root'); if (r && r.classList.contains('on') && document.querySelector(OTROS)) r.classList.remove('on'); } catch (e) { /* nada */ } }, 800);   // si se abre otra pantalla, esta se cierra
+})();
+</script>
+
+<script>
 /* ---- Ficha de modelos (v144): datos del export "Artículos" de SGA (SQL 057). Consulta para quien tenga el permiso; carga solo admin. ---- */
 (function () {
   const E = s => escHtml(s == null ? '' : String(s));
@@ -11583,7 +12266,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
 
   window.insOpen = tab => {
     if (!puede()) return; ensureDom();
-    document.querySelectorAll('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on').forEach(el => el.classList.remove('on'));
+    document.querySelectorAll('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on, #dm-root.on').forEach(el => el.classList.remove('on'));
     document.getElementById('ins-root').classList.add('on');
     G.tab = tab || G.tab; G.err = null; pintar(); cargarStock(); entrar();
   };
@@ -11751,7 +12434,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       if (G.rojos > 0) { if (!s) { s = document.createElement('span'); s.className = 'ins-bdg'; s.style.cssText = 'margin-left:auto;background:#f87171;color:#0f172a;border-radius:999px;font-size:.7rem;font-weight:700;padding:1px 7px'; b.appendChild(s); } s.textContent = G.rojos; }
       else if (s) s.remove();
       const r = document.getElementById('ins-root');
-      if (r && r.classList.contains('on') && document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on')) r.classList.remove('on');   // si se abrió otra pantalla, esta se cierra
+      if (r && r.classList.contains('on') && document.querySelector('#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on, #dm-root.on')) r.classList.remove('on');   // si se abrió otra pantalla, esta se cierra
     } catch (e) { /* menú todavía no armado */ }
   }, 800);
   setTimeout(contarRojos, 5000); setInterval(contarRojos, 300000);
