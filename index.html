@@ -3701,6 +3701,7 @@ function indRangos() {
   if (p === 'semana_ant') return { cur: semanaRango(-1), prev: semanaRango(-2) };
   if (p === 'mes') return { cur: mesRango(0), prev: mesRango(-1) };
   if (p === 'mes_ant') return { cur: mesRango(-1), prev: mesRango(-2) };
+  if (p === 'tend') return { cur: { ini: semanaRango(-7).ini, fin: semanaRango(0).fin }, prev: { ini: semanaRango(-15).ini, fin: semanaRango(-8).fin } };
   let ini = indState.desde || indState.hasta || TODAY_ISO, fin = indState.hasta || indState.desde || TODAY_ISO;
   if (fin < ini) { const tmp = ini; ini = fin; fin = tmp; }
   const dias = Math.max(1, Math.round((new Date(fin) - new Date(ini)) / 86400000) + 1);
@@ -3708,8 +3709,17 @@ function indRangos() {
 }
 // Para un rango propio: los gráficos se arman con el rango elegido (por semana hasta ~200 días, por mes más allá; el detalle de cada barra muestra los días)
 function indBuckets(cur) {
-  const ini = cur.ini, fin = cur.fin, list = [];
+  const ini = cur.ini, list = [];
+  // los días que todavía no pasaron no se dibujan (si el período ya empezó)
+  const fin = (cur.fin > TODAY_ISO && cur.ini <= TODAY_ISO) ? TODAY_ISO : cur.fin;
   const dias = Math.round((new Date(fin + 'T00:00:00Z') - new Date(ini + 'T00:00:00Z')) / 86400000) + 1;
+  if (dias <= 35) {
+    const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+    for (let d = ini; d <= fin; d = addDaysIso(d, 1)) {
+      list.push({ r: { ini: d, fin: d }, label: cortoIso(d), t: 'Día ' + DIAS[new Date(d + 'T00:00:00Z').getUTCDay()] + ' ' + cortoIso(d) });
+    }
+    return { unidad: 'día', list };
+  }
   if (dias <= 200) {
     const dow = (new Date(ini + 'T00:00:00Z').getUTCDay() + 6) % 7;
     for (let s = addDaysIso(ini, -dow); s <= fin; s = addDaysIso(s, 7)) {
@@ -3758,7 +3768,7 @@ function deltaHtml(cur, prev, invertir) {
   const sube = pct > 0, bueno = invertir ? !sube : sube;
   return `<span style="color:${bueno ? '#22c55e' : '#ef4444'};">${sube ? '▲' : '▼'} ${Math.abs(pct)}%</span> <span class="text-dim">vs período anterior</span>`;
 }
-function setIndPeriodo(p) { indState.periodo = p; renderIndicadoresPanel(); }
+function setIndPeriodo(p) { indState.periodo = p; indState.desde = ''; indState.hasta = ''; renderIndicadoresPanel(); }
 function setIndRango() {
   indState.desde = document.getElementById('ind-desde').value;
   indState.hasta = document.getElementById('ind-hasta').value;
@@ -3909,8 +3919,8 @@ function renderIndicadoresPanel() {
   const pctRecPrev = B.funKgN > 0 ? (B.recKg / B.funKgN * 100) : null;
 
   // 1-3) Semanales: despachado, fundido, rechazo (últimas 8 semanas)
-  // Con "rango" propio los gráficos de arriba siguen ese rango; con los períodos fijos muestran la tendencia (8 semanas / 6 meses)
-  const bk = indState.periodo === 'rango' ? indBuckets(cur) : null;
+  // Los gráficos siguen el período elegido (por día hasta 35 días, por semana hasta ~200, por mes más allá); "Últimas 8 semanas" muestra la tendencia (8 semanas / 6 meses)
+  const bk = indState.periodo === 'tend' ? null : indBuckets(cur);
   const uni = bk ? bk.unidad : 'semana';
   const subPer = bk ? cortoIso(cur.ini) + ' al ' + cortoIso(cur.fin) : 'últimas 8 semanas';
   const sem = [];
@@ -4120,13 +4130,13 @@ function renderIndicadoresPanel() {
 
   box.innerHTML = `
     <div class="quick-chips" style="margin-bottom:10px;">
-      ${pBtn('semana', 'Esta semana')}${pBtn('semana_ant', 'Semana pasada')}${pBtn('mes', 'Este mes')}${pBtn('mes_ant', 'Mes pasado')}
+      ${pBtn('semana', 'Esta semana')}${pBtn('semana_ant', 'Semana pasada')}${pBtn('mes', 'Este mes')}${pBtn('mes_ant', 'Mes pasado')}${pBtn('tend', 'Últimas 8 semanas')}
       <span class="text-dim" style="margin-left:10px; font-size:0.75rem; align-self:center;">Kg:</span><button class="chip ${indState.kgTipo !== 'bruto' ? 'active' : ''}" onclick="setIndKg('neto')">Neto</button><button class="chip ${indState.kgTipo === 'bruto' ? 'active' : ''}" onclick="setIndKg('bruto')" title="Con montantes. Solo lo cargado desde el parte de fusión tiene bruto; el resto se muestra en neto.">Bruto</button>
-      <span class="text-dim" style="font-size:0.75rem; align-self:center; margin-left:6px;">o rango:</span>
-      <input type="date" id="ind-desde" value="${escHtml(indState.desde)}" onchange="setIndRango()" style="background:#0f172a; border:1px solid var(--card-border); color:#fff; border-radius:8px; padding:5px 8px; font-size:0.78rem;">
-      <input type="date" id="ind-hasta" value="${escHtml(indState.hasta)}" onchange="setIndRango()" style="background:#0f172a; border:1px solid var(--card-border); color:#fff; border-radius:8px; padding:5px 8px; font-size:0.78rem;">
+      <span class="text-dim" style="font-size:0.75rem; align-self:center; margin-left:6px;">o elegí fechas:</span>
+      <input type="date" id="ind-desde" value="${escHtml(cur.ini)}" onchange="setIndRango()" style="background:#0f172a; border:1px solid var(--card-border); color:#fff; border-radius:8px; padding:5px 8px; font-size:0.78rem;">
+      <input type="date" id="ind-hasta" value="${escHtml(cur.fin)}" onchange="setIndRango()" style="background:#0f172a; border:1px solid var(--card-border); color:#fff; border-radius:8px; padding:5px 8px; font-size:0.78rem;">
     </div>
-    <div class="text-dim" style="font-size:0.78rem; margin-bottom:10px;">Período: <b style="color:#fff;">${cortoIso(cur.ini)} al ${cortoIso(cur.fin)}</b> · comparado con ${cortoIso(prev.ini)} al ${cortoIso(prev.fin)} · <span style="color:#38bdf8;">👆 tocá una barra de cualquier gráfico para ver el detalle</span>${bk ? '<br><span class="text-dim">Con rango propio, los gráficos de despachado, fundido, moldeado, rechazo e ingresado siguen ese rango. "A despachar por mes" y "Kg en cada etapa" muestran la situación de hoy.</span>' : ''}</div>
+    <div class="text-dim" style="font-size:0.78rem; margin-bottom:10px;">Período: <b style="color:#fff;">${cortoIso(cur.ini)} al ${cortoIso(cur.fin)}</b> · comparado con ${cortoIso(prev.ini)} al ${cortoIso(prev.fin)} · <span style="color:#38bdf8;">👆 tocá una barra de cualquier gráfico para ver el detalle</span>${bk ? '<br><span class="text-dim">Los gráficos de despachado, fundido, moldeado, rechazo e ingresado siguen este período (por ' + uni + '). "A despachar por mes" y "Kg en cada etapa" muestran la situación de hoy.</span>' : ''}</div>
 
     <div class="ind-tiles">
       ${tile('Despachado', fmtN(A.desKg) + ' Kg', `${fmtN(A.desU)} u. · ${A.desN} despacho${A.desN === 1 ? '' : 's'}<br>${deltaHtml(A.desKg, B.desKg)}`, '#c084fc')}
