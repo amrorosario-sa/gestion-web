@@ -2775,7 +2775,11 @@ function prepSinHojaDisponible(row) {
   const totalPesado = preparadosLogList
     .filter(l => String(l.itemId) === String(row.id))
     .reduce((s, l) => s + (l.cantidad || 0), 0);
-  return Math.max(0, prepCantClamped(row) - totalPesado - despachadoSinHoja(row));
+  // Lo despachado sin hoja solo se resta mientras siga dentro del contador actual de "preparado": si el
+  // contador se reinició (por ej. salieron 5 de 10, SGA bajó el pendiente y Terminación volvió a preparar
+  // los otros 5), el despacho viejo del historial ya no es parte de esta tanda y no tiene que consumirla.
+  const sinHojaVigente = Math.min(despachadoSinHoja(row), despRowCant(row));
+  return Math.max(0, prepCantClamped(row) - totalPesado - sinHojaVigente);
 }
 // Disponible para armar hoja de pesada: SOLO lo que Terminación ya marcó "Preparado" y todavía
 // no se pesó (prepSinHojaDisponible). No incluye lo que está en Terminación pero todavía no se
