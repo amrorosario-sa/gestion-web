@@ -2891,7 +2891,7 @@ const SECCIONES_DEF = [
   ['insumos', '📦 Stock Almacén: ver stock, consumo y alertas de compra'],
   ['insumos_editar', '📦 Stock Almacén: contar stock, cargar ingresos y consumos, puntos de pedido e insumos de cada aro'],
   ['modelos', '🗃️ Depósito de modelos: ver qué modelos están en planta y cuáles salieron (también se marca en el listado de Pedidos)'],
-  ['modelos_editar', '🗃️ Depósito de modelos: cargar remitos de entrada y salida, vincular artículos y resolver dudas (hay que tener también el permiso de ver)'],
+  ['modelos_editar', '🗃️ Depósito de modelos: cargar remitos de entrada y salida, vincular artículos y resolver dudas'],
 ];
 // Agrupa SECCIONES_DEF para mostrarlas por lugar real en el tablero (antes era una sola
 // lista plana y mezclaba, por ejemplo, "Moldeo por día" bajo el nombre "Terminación" aunque
@@ -3196,7 +3196,11 @@ const SIDE_GROUPS = [
   { id: 'mold', ic: '🧱', nombre: 'Moldeo', items: [
     { id: 'ter_mdia', ic: '🧱', t: 'Moldeo por día', sec: 'moldeo_dia', run: () => window.pfMoldeoOpen && window.pfMoldeoOpen() },
     { id: 'mold_fichas', ic: '📇', t: 'Ficha de modelos (Artículos)', sec: 'fichas_moldeo', run: () => window.fmOpen && window.fmOpen() },
-    { id: 'mold_modelos', ic: '🗃️', t: 'Depósito de modelos', sec: 'modelos', run: () => window.dmOpen && window.dmOpen() },
+  ] },
+  { id: 'dep', ic: '🗃️', nombre: 'Depósito de modelos', items: [
+    { id: 'dep_ver', ic: '🗃️', t: 'Modelos en planta', sec: 'modelos', run: () => window.dmOpen && window.dmOpen('dep') },
+    { id: 'dep_rem', ic: '🧾', t: 'Cargar remito de entrada / salida', sec: 'modelos_editar', run: () => window.dmOpen && window.dmOpen('rem') },
+    { id: 'dep_vin', ic: '🔗', t: 'Vínculos con artículos', sec: 'modelos', run: () => window.dmOpen && window.dmOpen('vin') },
   ] },
   { id: 'fus', ic: '🔥', nombre: 'Fusión', items: [
     { id: 'c_parte', ic: '✅', t: 'Listas para fundir y Terminación', sec: 'parte_fusion', run: () => window.pfOpen && window.pfOpen('seg') },
@@ -10835,7 +10839,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   const hoyIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const SIN_SQL = 'Falta correr el SQL 067 en Supabase (Depósito de modelos).';
   const esSql = e => /modelos|schema cache|does not exist|Could not find/i.test((e && e.message) || String(e || ''));
-  const puede = () => typeof puedeVer === 'function' && puedeVer('modelos');
+  const puede = () => typeof puedeVer === 'function' && (puedeVer('modelos') || puedeVer('modelos_editar'));
   const edita = () => !!(typeof CURRENT_PROFILE !== 'undefined' && CURRENT_PROFILE && (CURRENT_PROFILE.es_admin || (Array.isArray(CURRENT_PROFILE.secciones) && CURRENT_PROFILE.secciones.includes('modelos_editar'))));
   const LBL = { planta: 'En planta', duda: 'En duda', salio: 'Salió' };
   const pill = st => '<span class="dm-pill ' + st + '">' + LBL[st] + '</span>';
@@ -11459,9 +11463,10 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   /* ---------- API pública ---------- */
   const OTROS = '#cir-root.on, #ven-root.on, #pf-root.on, #fm-root.on, #mg-root.on, #ins-root.on';
   function refrescarPedidos() { try { if (typeof applyFilters === 'function') applyFilters(); } catch (e) { /* tabla todavía no armada */ } }
-  window.dmOpen = () => {
+  window.dmOpen = tab => {
     if (!puede()) return;
     ensureDom();
+    if (tab === 'dep' || tab === 'vin' || (tab === 'rem' && edita())) { D.tab = tab; D.f = tab === 'dep' ? 'todos' : D.f; }
     document.querySelectorAll(OTROS).forEach(el => el.classList.remove('on'));
     document.getElementById('dm-root').classList.add('on');
     D.msg = null; D.sel = null; D.link = null; pintar(); cargar(true);
