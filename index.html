@@ -3200,6 +3200,7 @@ const SIDE_GROUPS = [
   { id: 'dep', ic: '🗃️', nombre: 'Depósito de modelos', items: [
     { id: 'dep_ver', ic: '🗃️', t: 'Modelos en planta', sec: 'modelos', run: () => window.dmOpen && window.dmOpen('dep') },
     { id: 'dep_rem', ic: '🧾', t: 'Cargar remito de entrada / salida', sec: 'modelos_editar', run: () => window.dmOpen && window.dmOpen('rem') },
+    { id: 'dep_rms', ic: '📑', t: 'Remitos cargados (modificar / borrar)', sec: 'modelos', run: () => window.dmOpen && window.dmOpen('rms') },
     { id: 'dep_vin', ic: '🔗', t: 'Vínculos con artículos', sec: 'modelos', run: () => window.dmOpen && window.dmOpen('vin') },
   ] },
   { id: 'fus', ic: '🔥', nombre: 'Fusión', items: [
@@ -10852,9 +10853,9 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     tab: 'dep', f: 'todos', q: '', cli: '', lim: 200,
     vmode: 'm', vf: 'todos', vq: '', vcli: '', sg: false, sgPick: {}, sgList: null,
     sel: null, edit: false, unir: false, uq: '', link: null, pick: {}, lq: '',
-    rem: { tipo: 'E', num: '', fec: '', cli: '', lines: [] }, sess: [], busy: false, msg: null, clientes: null, cliByN: new Map(),
+    rem: { tipo: 'E', num: '', fec: '', cli: '', lines: [] }, rq: '', rtipo: '', rk: null, rlim: 60, rf: null, sess: [], busy: false, msg: null, clientes: null, cliByN: new Map(),
   };
-  const emptyLine = () => ({ el: '', mat: '', caja: 'No', cn: '', o: '' });
+  const emptyLine = () => ({ el: '', mat: '', caja: 'No', cn: '', o: '', arts: [], aq: '', ao: false });
   const MATERIALES = ['Madera', 'Plástico', 'Telgopor', 'Aluminio', 'Hierro', 'Resina', 'Otro'];
   D.rem.lines = [emptyLine()];
 
@@ -10920,6 +10921,17 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
 #dm-root .drawer{position:fixed;z-index:62;top:0;right:0;bottom:0;width:min(520px,100%);background:#0f172a;border-left:1px solid var(--line);overflow-y:auto;padding:16px 16px 30px}
 #dm-root .drawer h2{font-size:1.2rem;margin:10px 0 2px}
 #dm-root .lk{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:.84rem}
+#dm-root .ab{margin-top:6px}
+#dm-root .ab .tag{margin:2px 4px 2px 0}
+#dm-root .ab .ar{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px;background:#162033}
+#dm-root .ab .ar .lk{padding:6px 10px}
+#dm-root .ab .ar .lk>.btn{white-space:nowrap;align-self:flex-start}
+#dm-root .rg{border:1px solid var(--line);border-radius:10px;margin:8px 0;background:var(--card)}
+#dm-root .rg>.rh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;flex-wrap:wrap}
+#dm-root .rg .rb{padding:6px 12px 12px;border-top:1px solid var(--line)}
+#dm-root .rl{display:grid;grid-template-columns:1fr auto;gap:8px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:.84rem}
+#dm-root .rf{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
+#dm-root .rf .fld{margin:0}
 #dm-root .pick{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:7px 4px;border-bottom:1px dashed var(--line);cursor:pointer;font-size:.84rem}
 #dm-root .tl{list-style:none;margin:8px 0 0;padding:0}
 #dm-root .tl li{display:grid;grid-template-columns:26px 1fr auto;gap:8px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:.84rem}
@@ -10981,7 +10993,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       const [, mods, movs, links] = await Promise.all([
         cargarClientes(),
         pagina('modelos_estado_v', '*', 'id'),
-        pagina('modelos_movimientos', 'id,modelo_id,tipo,fecha,remito,cajas,obs,nombre_remito,duda,duda_motivo,origen', 'id'),
+        pagina('modelos_movimientos', 'id,modelo_id,tipo,fecha,remito,cajas,obs,nombre_remito,duda,duda_motivo,origen,material', 'id').catch(() => pagina('modelos_movimientos', 'id,modelo_id,tipo,fecha,remito,cajas,obs,nombre_remito,duda,duda_motivo,origen', 'id')),
         pagina('modelos_articulos', 'modelo_id,codigo', 'modelo_id'),
       ]);
       D.mods = mods; D.movs = movs; D.links = links; indexar(); D.ready = true;
@@ -11042,7 +11054,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       `<div class="tile" style="cursor:default"><b>${D.mods.filter(m => m._cods.length).length}</b><span>con artículos vinculados</span></div></div>`;
   }
   function tabs() {
-    const T = [['dep', 'Depósito'], ...(edita() ? [['rem', 'Cargar remito']] : []), ['vin', 'Vínculos con artículos']];
+    const T = [['dep', 'Depósito'], ...(edita() ? [['rem', 'Cargar remito']] : []), ['rms', 'Remitos cargados'], ['vin', 'Vínculos con artículos']];
     return '<div class="tabs">' + T.map(([k, t]) => `<button class="tab${D.tab === k ? ' on' : ''}" data-a="tab" data-v="${k}">${t}</button>`).join('') + '</div>';
   }
   function pintar() {
@@ -11059,7 +11071,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     if (D.ready) { if (D.tab === 'rem') { renderLines(); checkDup(); renderSess(); } if (D.tab === 'vin') { pintarVinTabla(); } }
     pintarDrawer();
   }
-  function cuerpo() { return D.tab === 'rem' ? remHtml() : D.tab === 'vin' ? vinHtml() : depHtml(); }
+  function cuerpo() { return D.tab === 'rem' ? remHtml() : D.tab === 'vin' ? vinHtml() : D.tab === 'rms' ? rmsHtml() : depHtml(); }
 
   /* ----- Depósito ----- */
   function depHtml() {
@@ -11176,11 +11188,44 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     if (D.rem.tipo === 'E' && m.estado === 'planta') h += '<div class="warn">⚠ Ya figura en planta. ¿Es otra unidad o una entrada duplicada?</div>';
     return h;
   }
+
+  /* ----- Artículos de SGA dentro de cada elemento del remito ----- */
+  function abHtml(l, i) {
+    const arts = l.arts || [];
+    let h = '<div class="row2" style="gap:6px"><button class="btn sm" data-a="abtog" data-i="' + i + '">' + (l.ao ? '▾' : '▸') + ' Artículos de SGA' + (arts.length ? ' (' + arts.length + ')' : '') + '</button>' +
+      arts.map(c => { const a = artDe(c); return '<span class="tag ok">' + E(c) + (a ? ' · ' + E((a.detalle || '').slice(0, 38)) : '') + ' <button class="btn sm" style="padding:0 6px" data-a="artdel" data-i="' + i + '" data-c="' + E(c) + '" aria-label="Quitar artículo">✕</button></span>'; }).join('') + '</div>';
+    if (l.ao) h += '<input class="l-aq" data-i="' + i + '" value="' + E(l.aq || '') + '" placeholder="Buscar un artículo de este cliente por código, descripción o material" style="width:100%;margin-top:6px" autocomplete="off"><div class="ar" id="dm-ar-' + i + '">' + arRes(l, i) + '</div>';
+    return h;
+  }
+  function arRes(l, i) {
+    const cli = cliEf(), pad = 'style="padding:8px 10px"';
+    if (!cli) return '<div class="dim small" ' + pad + '>Elegí primero el cliente del remito.</div>';
+    if (D.artsLoading || !D.arts) return '<div class="dim small" ' + pad + '>Cargando el catálogo de artículos…</div>';
+    if (D.artsErr) return '<div class="dim small" ' + pad + '>No se pudo leer el catálogo de artículos.</div>';
+    const ck = ckey(cli), ws = tk(l.aq || ''), ref = new Set(tk(l.el || ''));
+    let L = D.arts.filter(a => mismoCliente(a._ck, ck) && (l.arts || []).indexOf(a.codigo) < 0);
+    if (ws.length) L = L.filter(a => ws.every(w => a._b.includes(w)));
+    else if (ref.size) L = L.map(a => [jac(a._t, ref), a]).filter(x => x[0] > 0).sort((x, y) => y[0] - x[0]).map(x => x[1]);
+    else return '<div class="dim small" ' + pad + '>Escribí para buscar entre los artículos de este cliente.</div>';
+    const tot = L.length; L = L.slice(0, 10);
+    if (!L.length) return '<div class="dim small" ' + pad + '>' + (ws.length ? 'Ningún artículo de este cliente coincide con la búsqueda.' : 'Ningún artículo se parece al nombre escrito: buscalo por código o descripción.') + '</div>';
+    return L.map(a => {
+      const ms = D.porCodigo.get(a.codigo) || [];
+      return '<div class="lk"><div><span class="mono">' + E(a.codigo) + '</span> · ' + E(a.detalle) + (a.material ? ' · <b>' + E(a.material) + '</b>' : '') +
+        (ms.length ? '<div class="warn small">Ya está vinculado a: ' + ms.map(m => '<button class="btn sm" style="margin:2px 4px 2px 0" data-a="artusemodel" data-i="' + i + '" data-id="' + m.id + '">Usar «' + E(m.nombre) + '»</button>').join('') + '</div>' : '') +
+        '</div><button class="btn sm" data-a="artpick" data-i="' + i + '" data-c="' + E(a.codigo) + '">+ Agregar</button></div>';
+    }).join('') + (tot > 10 ? '<div class="dim small" ' + pad + '>Hay ' + (tot - 10) + ' más: afiná la búsqueda.</div>' : '');
+  }
+  function pintarAb(i, foco) {
+    const el = document.getElementById('dm-ab-' + i), l = D.rem.lines[i]; if (!el || !l) return;
+    el.innerHTML = abHtml(l, i);
+    if (foco) { const q = el.querySelector('.l-aq'); if (q) { q.focus(); const n = q.value.length; try { q.setSelectionRange(n, n); } catch (e) { /* tipo no soportado */ } } }
+  }
   function renderLines() {
     const tb = document.getElementById('dm-lines'); if (!tb) return;
     const cli = cliEf();
     const dl = document.getElementById('dm-dl-mod'); if (dl) dl.innerHTML = D.mods.filter(m => !cli || normN(m.cliente) === normN(cli)).map(m => '<option value="' + E(m.nombre) + '">').join('');
-    tb.innerHTML = D.rem.lines.map((l, i) => `<tr data-i="${i}"><td><input class="l-el" data-i="${i}" value="${E(l.el)}" list="dm-dl-mod" placeholder="Nombre del modelo" aria-label="Elemento"><div class="lh" id="dm-lh-${i}">${lineHint(l, cli, i)}</div></td>
+    tb.innerHTML = D.rem.lines.map((l, i) => `<tr data-i="${i}"><td><input class="l-el" data-i="${i}" value="${E(l.el)}" list="dm-dl-mod" placeholder="Nombre del modelo" aria-label="Elemento"><div class="lh" id="dm-lh-${i}">${lineHint(l, cli, i)}</div><div class="ab" id="dm-ab-${i}">${abHtml(l, i)}</div></td>
       <td style="width:120px"><select class="l-mat" data-i="${i}" aria-label="Material del elemento"><option value="">—</option>${(MATERIALES.indexOf(l.mat) < 0 && l.mat ? MATERIALES.concat([l.mat]) : MATERIALES).map(x => '<option' + (l.mat === x ? ' selected' : '') + '>' + E(x) + '</option>').join('')}</select></td>
       <td style="width:100px"><select class="l-caja" data-i="${i}"><option${l.caja === 'No' ? ' selected' : ''}>No</option><option${l.caja === 'Sí' ? ' selected' : ''}>Sí</option></select></td>
       <td style="width:90px"><input class="l-cn" data-i="${i}" type="number" min="0" value="${E(l.cn)}"></td>
@@ -11203,6 +11248,74 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       s.ids.map(id => { const m = D.byId.get(id); if (!m) return ''; const n = m._cods.length;
         return `<div class="small" style="margin-top:6px"><button class="btn sm" data-a="open" data-id="${m.id}">${E(m.nombre)}</button> ${pill(m.estado)} ${n ? '<span class="tag ok">' + nArt(n) + ' vinculados</span>' : '<span class="tag warn">' + (s.nuevos.indexOf(id) >= 0 ? 'Modelo nuevo · falta vincular artículos' : 'Sin artículos vinculados') + '</span>'} <button class="btn sm" data-a="vinc" data-k="m" data-id="${m.id}">Vincular artículos</button></div>`; }).join('') + '</div>').join('');
   }
+
+
+  /* ----- Remitos cargados: modificar o borrar ----- */
+  const puedeMov = z => !!(edita() && (z.origen === 'sistema' || (typeof CURRENT_PROFILE !== 'undefined' && CURRENT_PROFILE && CURRENT_PROFILE.es_admin)));
+  const rkey = z => { const m = D.byId.get(z.modelo_id); return z.tipo + '|' + (z.remito || '') + '|' + z.fecha + '|' + (m ? normN(m.cliente) : ''); };
+  function grupos() {
+    const g = new Map();
+    D.movs.forEach(z => {
+      const k = rkey(z); let r = g.get(k);
+      if (!r) { const m = D.byId.get(z.modelo_id); r = { k, tipo: z.tipo, remito: z.remito || '', fecha: z.fecha, cli: m ? m.cliente : '', movs: [] }; g.set(k, r); }
+      r.movs.push(z);
+    });
+    const out = [...g.values()];
+    out.forEach(r => { r.b = norm(r.remito + ' ' + r.cli + ' ' + r.movs.map(z => { const m = D.byId.get(z.modelo_id); return (m ? m.nombre : '') + ' ' + (z.nombre_remito || ''); }).join(' ')); r.ok = r.movs.every(puedeMov); });
+    return out.sort((a, b) => a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (a.remito < b.remito ? 1 : a.remito > b.remito ? -1 : 0));
+  }
+  async function rpc69(fn, args) {
+    try { return await rpc(fn, args); }
+    catch (e) { if (e.message === SIN_SQL) throw new Error('Falta correr el SQL 069 en Supabase (modificar y borrar remitos).'); throw e; }
+  }
+  function rmsHtml() {
+    return '<div class="note">Acá están todos los remitos cargados, de entrada y de salida. Tocá uno para ver sus líneas y modificarlas o borrarlas, o para modificar o borrar el remito entero. ' +
+      (edita() ? 'Las líneas que vienen de la carga inicial de los Excel solo las puede modificar un administrador.' : 'Para modificar o borrar necesitás el permiso de cargar remitos.') + '</div>' +
+      '<div class="bar"><input id="dm-rq" type="search" placeholder="Buscar por Nº de remito, cliente o modelo" value="' + E(D.rq) + '" autocomplete="off"><div class="chips" style="margin:0">' +
+      [['', 'Todos'], ['E', 'Entradas'], ['S', 'Salidas']].map(([k, t]) => `<button class="chip${D.rtipo === k ? ' on' : ''}" data-a="rtipo" data-v="${k}">${t}</button>`).join('') + '</div></div>' +
+      '<div id="dm-rlista">' + rmsLista() + '</div>';
+  }
+  const pintarRms = () => { const l = document.getElementById('dm-rlista'); if (l) l.innerHTML = rmsLista(); };
+  function rmsLista() {
+    const ws = tk(D.rq), G = grupos().filter(r => (!D.rtipo || r.tipo === D.rtipo) && ws.every(w => r.b.includes(w)));
+    if (!G.length) return '<div class="dim" style="padding:14px">No hay remitos que coincidan.</div>';
+    return G.slice(0, D.rlim).map(rgHtml).join('') + (G.length > D.rlim ? '<div style="text-align:center;margin:10px"><button class="btn" data-a="rmas">Ver más (' + (G.length - D.rlim) + ' remitos)</button></div>' : '');
+  }
+  function rfForm(f) {
+    const mats = (f.mat && MATERIALES.indexOf(f.mat) < 0) ? MATERIALES.concat([f.mat]) : MATERIALES;
+    let h = '<div class="rf"><div class="fld"><label>Tipo</label><select id="dm-rf-tipo"><option value="E"' + (f.tipo === 'E' ? ' selected' : '') + '>Entrada</option><option value="S"' + (f.tipo === 'S' ? ' selected' : '') + '>Salida</option></select></div>' +
+      '<div class="fld"><label>Fecha</label><input id="dm-rf-fecha" type="date" value="' + E(f.fecha) + '" max="' + hoyIso() + '"></div>' +
+      '<div class="fld"><label>Nº de remito</label><input id="dm-rf-remito" value="' + E(f.remito) + '"></div>';
+    if (f.mode === 'line') h += '<div class="fld"><label>Cajas de noyo</label><input id="dm-rf-cajas" type="number" min="0" value="' + E(f.cajas) + '"></div>' +
+      '<div class="fld"><label>Material</label><select id="dm-rf-mat"><option value="">—</option>' + mats.map(x => '<option' + (f.mat === x ? ' selected' : '') + '>' + E(x) + '</option>').join('') + '</select></div>' +
+      '<div class="fld"><label>Observaciones</label><input id="dm-rf-obs" value="' + E(f.obs) + '"></div>';
+    h += '</div><div class="row2"><button class="btn pri sm" data-a="rfsave">Guardar cambios</button><button class="btn sm" data-a="rfcancel">Cancelar</button></div>' +
+      '<div class="dim small" style="margin-top:6px">' + (f.mode === 'hdr' ? 'Los cambios valen para todas las líneas de este remito. ' : '') + 'Si cambiás el tipo, la fecha o el Nº, el estado de los modelos (en planta / salió) se recalcula.</div>';
+    return h;
+  }
+  function rgHtml(r) {
+    const open = D.rk === r.k, n = r.movs.length, ed = edita();
+    let h = '<div class="rg"><div class="rh" data-a="rk" data-k="' + E(r.k) + '"><div><span class="dm-pill ' + (r.tipo === 'E' ? 'planta' : 'salio') + '">' + (r.tipo === 'E' ? 'Entrada' : 'Salida') + '</span> <span class="mono">' + E(r.remito || 's/n') + '</span> · ' + fd(r.fecha) + ' · ' + E(r.cli) + '</div><div class="dim small">' + n + (n === 1 ? ' línea ' : ' líneas ') + (open ? '▾' : '▸') + '</div></div>';
+    if (!open) return h + '</div>';
+    h += '<div class="rb">';
+    if (D.rf && D.rf.mode === 'hdr' && D.rf.k === r.k) h += '<h3>Modificar el remito entero</h3>' + rfForm(D.rf);
+    else if (ed) {
+      if (r.ok && r.remito) h += '<div class="row2" style="margin:8px 0"><button class="btn sm" data-a="rhedit" data-k="' + E(r.k) + '">✏️ Modificar el remito (tipo, fecha, Nº)</button><button class="btn sm" data-a="rdel" data-k="' + E(r.k) + '">🗑 Borrar el remito</button></div>';
+      else if (r.ok) h += '<div class="row2" style="margin:8px 0"><button class="btn sm" data-a="rdel" data-k="' + E(r.k) + '">🗑 Borrar estas líneas</button></div>';
+      else h += '<div class="note warn">Este remito tiene líneas de la carga inicial de los Excel: solo un administrador puede modificarlo o borrarlo.</div>';
+    }
+    r.movs.forEach(z => {
+      const m = D.byId.get(z.modelo_id);
+      if (D.rf && D.rf.mode === 'line' && D.rf.id === z.id) { h += '<div class="rl" style="display:block"><div><b>' + E(m ? m.nombre : 'Modelo') + '</b></div>' + rfForm(D.rf) + '</div>'; return; }
+      h += '<div class="rl"><div><button class="btn sm" data-a="open" data-id="' + z.modelo_id + '">' + E(m ? m.nombre : 'Modelo ' + z.modelo_id) + '</button>' + (m ? ' ' + pill(m.estado) : '') +
+        (z.nombre_remito && m && normN(z.nombre_remito) !== normN(m.nombre) ? '<div class="dim small">Figura como: ' + E(z.nombre_remito) + '</div>' : '') +
+        '<div class="dim small">' + (z.cajas ? z.cajas + (z.cajas > 1 ? ' cajas' : ' caja') + ' de noyo' : 'sin caja de noyo') + (z.material ? ' · ' + E(z.material) : '') + (z.origen !== 'sistema' ? ' · carga inicial de los Excel' : '') + '</div>' +
+        (z.obs ? '<div class="small">' + E(z.obs) + '</div>' : '') + (z.duda ? '<div class="warn small">⚠ ' + E(z.duda_motivo || 'en duda') + '</div>' : '') + '</div>' +
+        (puedeMov(z) ? '<div style="white-space:nowrap"><button class="btn sm" data-a="rledit" data-id="' + z.id + '" title="Modificar esta línea" aria-label="Modificar">✏️</button> <button class="btn sm" data-a="delmov" data-id="' + z.id + '" title="Borrar esta línea" aria-label="Borrar">🗑</button></div>' : '<span></span>') + '</div>';
+    });
+    return h + '</div></div>';
+  }
+  function abrirLineaEdit(z) { D.rf = { mode: 'line', id: z.id, tipo: z.tipo, fecha: z.fecha, remito: z.remito || '', cajas: z.cajas || '', obs: z.obs || '', mat: z.material || '' }; }
 
   /* ----- Vínculos ----- */
   function vinHtml() {
@@ -11302,7 +11415,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     else h += '<div class="dim small">Todavía no tiene artículos vinculados. Sin vínculo, Pedidos no puede avisar si este modelo está en planta.</div>';
     if (m._cods.length > 1) h += '<div class="dim small" style="margin-top:6px">Mismo modelo, distinto código según el material.</div>';
     if (ed) h += '<div class="row2" style="margin-top:10px"><button class="btn sm pri" data-a="vinc" data-k="m" data-id="' + m.id + '">+ Vincular artículos</button></div>';
-    h += '<h3>Historial de remitos</h3><ul class="tl">' + movs.map(z => `<li><span class="ic ${z.tipo}">${z.tipo === 'E' ? '↓' : '↑'}</span><div><div><b>${z.tipo === 'E' ? 'Entrada' : 'Salida'}</b> · ${fd(z.fecha)}${z.remito ? ' · remito <span class="mono">' + E(z.remito) + '</span>' : ' · sin Nº de remito'}</div>${z.cajas ? '<div class="dim small">' + z.cajas + (z.cajas > 1 ? ' cajas' : ' caja') + ' de noyo</div>' : ''}${z.nombre_remito && normN(z.nombre_remito) !== normN(m.nombre) ? '<div class="dim small">Figura como: ' + E(z.nombre_remito) + '</div>' : ''}${z.obs ? '<div class="small">' + E(z.obs) + '</div>' : ''}${z.duda ? '<div class="warn small">⚠ ' + E(z.duda_motivo || 'en duda') + '</div>' : ''}</div>${ed && (z.origen === 'sistema' || (CURRENT_PROFILE && CURRENT_PROFILE.es_admin)) ? '<button class="btn sm" data-a="delmov" data-id="' + z.id + '" title="Borrar esta línea" aria-label="Borrar">🗑</button>' : '<span></span>'}</li>`).join('') + '</ul></aside>';
+    h += '<h3>Historial de remitos</h3><ul class="tl">' + movs.map(z => `<li><span class="ic ${z.tipo}">${z.tipo === 'E' ? '↓' : '↑'}</span><div><div><b>${z.tipo === 'E' ? 'Entrada' : 'Salida'}</b> · ${fd(z.fecha)}${z.remito ? ' · remito <span class="mono">' + E(z.remito) + '</span>' : ' · sin Nº de remito'}</div>${z.cajas ? '<div class="dim small">' + z.cajas + (z.cajas > 1 ? ' cajas' : ' caja') + ' de noyo</div>' : ''}${z.nombre_remito && normN(z.nombre_remito) !== normN(m.nombre) ? '<div class="dim small">Figura como: ' + E(z.nombre_remito) + '</div>' : ''}${z.obs ? '<div class="small">' + E(z.obs) + '</div>' : ''}${z.duda ? '<div class="warn small">⚠ ' + E(z.duda_motivo || 'en duda') + '</div>' : ''}</div>${ed && puedeMov(z) ? '<span style="white-space:nowrap"><button class="btn sm" data-a="goremito" data-id="' + z.id + '" title="Modificar este remito" aria-label="Modificar">✏️</button> <button class="btn sm" data-a="delmov" data-id="' + z.id + '" title="Borrar esta línea" aria-label="Borrar">🗑</button></span>' : '<span></span>'}</li>`).join('') + '</ul></aside>';
     return h;
   }
   const unirLista = L => L.length ? L.map(x => `<div class="lk"><div><b>${E(x.nombre)}</b> ${pill(x.estado)}<div class="dim small">${E(x.cliente)}</div></div><button class="btn sm" data-a="unirpick" data-id="${x.id}">Unir con este</button></div>`).join('') : '<div class="dim small" style="padding:6px 0">No hay modelos con ese texto.</div>';
@@ -11382,13 +11495,19 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
         p_tipo: R.tipo, p_remito: num, p_fecha: R.fec, p_cliente: cli,
         p_lineas: lineas.map(l => ({ nombre: l.el.trim(), material: l.mat || '', cajas: l.caja === 'Sí' ? (Math.max(1, parseInt(l.cn, 10) || 1)) : 0, obs: l.o.trim() })),
       });
+      const porMod = new Map();
+      lineas.forEach((l, k) => { const x = res && res.modelos && res.modelos[k]; if (x && l.arts && l.arts.length) { const a = porMod.get(x.modelo_id) || []; l.arts.forEach(c => { if (a.indexOf(c) < 0) a.push(c); }); porMod.set(x.modelo_id, a); } });
+      let nVin = 0, errVin = null;
+      for (const [mid, cods] of porMod) { try { await rpc('dm_vincular', { p_modelo: mid, p_codigos: cods }); nVin += cods.length; } catch (e) { errVin = e.message; break; } }
       const ids = [], nuevos = [];
       ((res && res.modelos) || []).forEach(x => { if (ids.indexOf(x.modelo_id) < 0) ids.push(x.modelo_id); if (x.nuevo && nuevos.indexOf(x.modelo_id) < 0) nuevos.push(x.modelo_id); });
       await cargar(true);
       D.sess.unshift({ tipo: R.tipo, num, fec: R.fec, cli, ids, nuevos, omitidos: (res && res.omitidos) || 0 });
       R.num = ''; R.lines = [emptyLine()];
-      toast('Remito ' + num + ' guardado (' + ids.length + (ids.length === 1 ? ' elemento' : ' elementos') + ')' + (res && res.omitidos ? ' · ' + res.omitidos + ' ya estaba(n) cargado(s)' : ''), 'success');
-      if (R.tipo === 'E' && nuevos.length) { await cargarArts(); abrirVinculo('m', nuevos[0]); }
+      toast('Remito ' + num + ' guardado (' + ids.length + (ids.length === 1 ? ' elemento' : ' elementos') + ')' + (res && res.omitidos ? ' · ' + res.omitidos + ' ya estaba(n) cargado(s)' : '') + (nVin ? ' · ' + nArt(nVin) + ' vinculados' : ''), 'success');
+      if (errVin) toast('El remito se guardó, pero no se pudieron vincular los artículos: ' + errVin, 'error');
+      const sinVinc = nuevos.filter(id => { const m = D.byId.get(id); return m && !m._cods.length; });
+      if (R.tipo === 'E' && sinVinc.length) { await cargarArts(); abrirVinculo('m', sinVinc[0]); }
       else pintar();
     } catch (e) { toast(e.message, 'error'); const b2 = document.getElementById('dm-guardar'); if (b2) { b2.disabled = false; b2.textContent = 'Guardar remito'; } }
     D.busy = false;
@@ -11495,6 +11614,64 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       const i = Number(t.getAttribute('data-i')), m = D.byId.get(Number(t.getAttribute('data-id'))), l = D.rem.lines[i]; if (!m || !l) return;
       l.el = m.nombre; if (!l.mat && m.tipo_modelo) l.mat = m.tipo_modelo; renderLines();
     },
+    abtog: (_, t) => { const i = Number(t.getAttribute('data-i')), l = D.rem.lines[i]; if (!l) return; l.ao = !l.ao; if (l.ao && !D.arts && !D.artsLoading) cargarArts(); pintarAb(i, l.ao); },
+    artpick: (_, t) => {
+      const i = Number(t.getAttribute('data-i')), l = D.rem.lines[i], c = t.getAttribute('data-c'), a = artDe(c); if (!l || !a) return;
+      if (!l.arts) l.arts = [];
+      if (l.arts.indexOf(c) < 0) l.arts.push(c);
+      if (!l.el.trim()) { l.el = a.detalle || ''; renderLines(); const q = document.querySelector('#dm-ab-' + i + ' .l-aq'); if (q) q.focus(); } else pintarAb(i, true);
+    },
+    artdel: (_, t) => { const i = Number(t.getAttribute('data-i')), l = D.rem.lines[i], c = t.getAttribute('data-c'); if (!l) return; l.arts = (l.arts || []).filter(x => x !== c); pintarAb(i, l.ao); },
+    artusemodel: (_, t) => {
+      const i = Number(t.getAttribute('data-i')), l = D.rem.lines[i], m = D.byId.get(Number(t.getAttribute('data-id'))); if (!l || !m) return;
+      l.el = m.nombre; if (!l.mat && m.tipo_modelo) l.mat = m.tipo_modelo; renderLines();
+    },
+    rk: (_, t) => { const k = t.getAttribute('data-k'); D.rk = D.rk === k ? null : k; D.rf = null; pintarRms(); },
+    rtipo: (_, t) => { D.rtipo = t.getAttribute('data-v') || ''; D.rlim = 60; pintar(); },
+    rmas: () => { D.rlim += 60; pintarRms(); },
+    rledit: (_, t) => { const z = D.movs.find(x => x.id === Number(t.getAttribute('data-id'))); if (!z || !puedeMov(z)) return; abrirLineaEdit(z); pintarRms(); },
+    rhedit: (_, t) => { const g = grupos().find(r => r.k === t.getAttribute('data-k')); if (!g || !g.ok) return; D.rf = { mode: 'hdr', k: g.k, tipo: g.tipo, fecha: g.fecha, remito: g.remito }; pintarRms(); },
+    rfcancel: () => { D.rf = null; pintarRms(); },
+    goremito: (_, t) => {
+      const z = D.movs.find(x => x.id === Number(t.getAttribute('data-id'))); if (!z || !puedeMov(z)) return;
+      const m = D.byId.get(z.modelo_id);
+      D.tab = 'rms'; D.rtipo = ''; D.rq = z.remito || (m ? m.nombre : ''); D.rlim = 60; D.rk = rkey(z); abrirLineaEdit(z); D.sel = null; D.link = null; pintar();
+    },
+    rfsave: async () => {
+      const f = D.rf; if (!f || D.busy) return;
+      const rem = String(f.remito || '').trim();
+      if (!rem) return toast('Falta el Nº de remito', 'error');
+      if (!f.fecha) return toast('Falta la fecha', 'error');
+      D.busy = true;
+      try {
+        let cli = '';
+        if (f.mode === 'line') {
+          const z = D.movs.find(x => x.id === f.id), m = z && D.byId.get(z.modelo_id); cli = m ? normN(m.cliente) : '';
+          await rpc69('dm_editar_movimiento', { p_id: f.id, p_tipo: f.tipo, p_fecha: f.fecha, p_remito: rem, p_cajas: Math.max(0, parseInt(f.cajas, 10) || 0), p_obs: String(f.obs || '').trim(), p_material: f.mat || '' });
+          toast('Línea modificada', 'success');
+        } else {
+          const g = grupos().find(r => r.k === f.k); if (!g) throw new Error('No se encontró el remito (puede que ya lo hayan cambiado). Actualizá la pantalla.');
+          cli = normN(g.cli);
+          await rpc69('dm_editar_remito', { p_ids: g.movs.map(z => z.id), p_tipo: f.tipo, p_fecha: f.fecha, p_remito: rem });
+          toast('Remito modificado (' + g.movs.length + (g.movs.length === 1 ? ' línea)' : ' líneas)'), 'success');
+        }
+        D.rk = f.tipo + '|' + rem + '|' + f.fecha + '|' + cli; D.rf = null; D.rq = rem;
+        await recargarYPintar();
+      } catch (e) { toast(e.message, 'error'); }
+      D.busy = false;
+    },
+    rdel: async (_, t) => {
+      const g = grupos().find(r => r.k === t.getAttribute('data-k')); if (!g || D.busy) return;
+      const n = g.movs.length;
+      if (!window.confirm('¿Borrar el remito ' + (g.remito || 's/n') + ' (' + (g.tipo === 'E' ? 'entrada' : 'salida') + ' del ' + fd(g.fecha) + ', ' + g.cli + ')?\nSe borran sus ' + n + (n === 1 ? ' línea' : ' líneas') + '. Los modelos que queden sin ningún movimiento ni artículo vinculado también se borran. No se puede deshacer.')) return;
+      D.busy = true;
+      try {
+        const r = await rpc69('dm_borrar_remito', { p_ids: g.movs.map(z => z.id) });
+        toast('Remito borrado' + (r && r.modelos_borrados ? ' · se borró ' + r.modelos_borrados + (r.modelos_borrados === 1 ? ' modelo que quedó vacío' : ' modelos que quedaron vacíos') : ''), 'success');
+        D.rk = null; D.rf = null; await recargarYPintar();
+      } catch (e) { toast(e.message, 'error'); }
+      D.busy = false;
+    },
     limpiar: () => { D.rem = { tipo: D.rem.tipo, num: '', fec: hoyIso(), cli: '', lines: [emptyLine()] }; pintar(); },
     guardar: () => guardarRemito(),
   };
@@ -11520,7 +11697,11 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       const m = findModel(cliEf(), l.el);
       if (m && !l.mat && m.tipo_modelo) { l.mat = m.tipo_modelo; const sel = document.querySelector('#dm-lines .l-mat[data-i="' + i + '"]'); if (sel) { if (![...sel.options].some(o => o.value === l.mat)) sel.add(new Option(l.mat, l.mat)); sel.value = l.mat; } }
       const h = document.getElementById('dm-lh-' + i); if (h) h.innerHTML = lineHint(l, cliEf(), i);
+      const ar = document.getElementById('dm-ar-' + i); if (ar && !l.aq) ar.innerHTML = arRes(l, i);
     }
+    else if (c.contains('l-aq')) { const i = Number(t.getAttribute('data-i')), l = D.rem.lines[i]; l.aq = t.value; const ar = document.getElementById('dm-ar-' + i); if (ar) ar.innerHTML = arRes(l, i); }
+    else if (id === 'dm-rq') { D.rq = t.value; D.rlim = 60; pintarRms(); }
+    else if (id.indexOf('dm-rf-') === 0 && D.rf) { D.rf[id.slice(6)] = t.value; }
     else if (c.contains('l-cn')) { D.rem.lines[Number(t.getAttribute('data-i'))].cn = t.value; }
     else if (c.contains('l-o')) { D.rem.lines[Number(t.getAttribute('data-i'))].o = t.value; }
   }
@@ -11528,6 +11709,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const t = e.target, id = t.id || '', c = t.classList;
     if (id === 'dm-cli') { D.cli = t.value; D.lim = 200; const l = document.getElementById('dm-lista'); if (l) l.innerHTML = listaHtml(); }
     else if (id === 'dm-vcli') { D.vcli = t.value; pintarVinTabla(); }
+    else if (id.indexOf('dm-rf-') === 0 && D.rf) { D.rf[id.slice(6)] = t.value; }
     else if (id === 'dm-r-fec') { D.rem.fec = t.value; }
     else if (id === 'dm-r-cli') { const cn = cliCanon(t.value); if (cn && cn !== t.value) { t.value = cn; D.rem.cli = cn; cliRefresh(); } }
     else if (c.contains('l-mat')) { D.rem.lines[Number(t.getAttribute('data-i'))].mat = t.value; }
@@ -11546,7 +11728,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   window.dmOpen = tab => {
     if (!puede()) return;
     ensureDom();
-    if (tab === 'dep' || tab === 'vin' || (tab === 'rem' && edita())) { D.tab = tab; D.f = tab === 'dep' ? 'todos' : D.f; }
+    if (tab === 'dep' || tab === 'vin' || tab === 'rms' || (tab === 'rem' && edita())) { D.tab = tab; D.f = tab === 'dep' ? 'todos' : D.f; }
     document.querySelectorAll(OTROS).forEach(el => el.classList.remove('on'));
     document.getElementById('dm-root').classList.add('on');
     D.msg = null; D.sel = null; D.link = null; pintar(); cargar(true);
