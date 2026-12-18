@@ -10852,9 +10852,10 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     tab: 'dep', f: 'todos', q: '', cli: '', lim: 200,
     vmode: 'm', vf: 'todos', vq: '', vcli: '', sg: false, sgPick: {}, sgList: null,
     sel: null, edit: false, unir: false, uq: '', link: null, pick: {}, lq: '',
-    rem: { tipo: 'E', num: '', fec: '', cli: '', lines: [] }, sess: [], busy: false, msg: null,
+    rem: { tipo: 'E', num: '', fec: '', cli: '', lines: [] }, sess: [], busy: false, msg: null, clientes: null, cliByN: new Map(),
   };
-  const emptyLine = () => ({ el: '', caja: 'No', cn: '', o: '' });
+  const emptyLine = () => ({ el: '', mat: '', caja: 'No', cn: '', o: '' });
+  const MATERIALES = ['Madera', 'Plástico', 'Telgopor', 'Aluminio', 'Hierro', 'Resina', 'Otro'];
   D.rem.lines = [emptyLine()];
 
   const CSS = `#dm-root{position:fixed;inset:0;background:#0f172a;color:#e2e8f0;z-index:60;overflow:auto;display:none;font-size:14px;line-height:1.45;--card:#1e293b;--line:#334155;--dim:#94a3b8;--acc:#f97316;--ok:#34d399;--warn:#fbbf24;--bad:#f87171}
@@ -10973,7 +10974,8 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     if (D.loading || (D.ready && !forzar)) return;
     D.loading = true; D.err = null; if (isOpen()) pintar();
     try {
-      const [mods, movs, links] = await Promise.all([
+      const [, mods, movs, links] = await Promise.all([
+        cargarClientes(),
         pagina('modelos_estado_v', '*', 'id'),
         pagina('modelos_movimientos', 'id,modelo_id,tipo,fecha,remito,cajas,obs,nombre_remito,duda,duda_motivo,origen', 'id'),
         pagina('modelos_articulos', 'modelo_id,codigo', 'modelo_id'),
@@ -11082,10 +11084,47 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
 
   /* ----- Cargar remito ----- */
   function allClients() {
+    if (D.clientes) return D.clientes.map(c => c.nombre).sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
     const o = new Set(D.mods.map(m => m.cliente));
     if (D.arts) D.arts.forEach(a => { if (a.cliente) o.add(a.cliente); });
     return [...o].sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
   }
+  /* Lista única de clientes (ABM de SGA + los creados a mano). Se compara sin mayúsculas ni acentos, igual que el SQL 068. */
+  const cliN = s => String(s == null ? '' : s).trim().replace(/\s+/g, ' ').toUpperCase().replace(/[ÁÉÍÓÚÜ]/g, m => 'AEIOUU'['ÁÉÍÓÚÜ'.indexOf(m)]);
+  async function cargarClientes() {
+    try { const c = await pagina('clientes_sga', 'codigo,nombre,origen', 'codigo'); D.clientes = c; D.cliByN = new Map(c.map(x => [cliN(x.nombre), x])); }
+    catch (e) { D.clientes = null; D.cliByN = new Map(); }
+  }
+  const cliObj = txt => (D.clientes && cliN(txt)) ? (D.cliByN.get(cliN(txt)) || null) : null;
+  const cliCanon = txt => { const o = cliObj(txt); return o ? o.nombre : null; };
+  const cliEf = () => cliCanon(D.rem.cli) || D.rem.cli.trim();            // el nombre del cliente tal como lo guarda el sistema
+  function cliSimilares(txt, n) {
+    if (!D.clientes) return [];
+    const k = ckey(txt), A = new Set(tk(txt)); if (!k) return [];
+    const out = [];
+    D.clientes.forEach(c => {
+      if (!c._ck) { c._ck = ckey(c.nombre); c._t = new Set(tk(c.nombre)); }
+      let sc = 0;
+      if (c._ck === k) sc = 1;
+      else if (Math.min(k.length, c._ck.length) >= 4 && (c._ck.includes(k) || k.includes(c._ck))) sc = 0.9;
+      else { const L = Math.max(k.length, c._ck.length); sc = L ? 1 - lev(k, c._ck) / L : 0; }
+      sc = Math.max(sc, jac(A, c._t) >= 0.5 ? 0.8 : 0);
+      if (sc >= 0.7) out.push([sc, c]);
+    });
+    return out.sort((a, b) => b[0] - a[0]).slice(0, n || 5).map(x => x[1]);
+  }
+  function cliStateHtml() {
+    if (!D.clientes) return '';
+    const v = D.rem.cli.trim();
+    if (!v) return '<span class="dim">Elegí el cliente de la lista. Si no está, escribí el nombre y creálo.</span>';
+    const o = cliObj(v);
+    if (o) return '<span class="tag ok">✓ ' + E(o.codigo) + (o.origen === 'manual' ? ' · creado acá' : ' · cliente de SGA') + '</span>';
+    const sim = cliSimilares(v, 4);
+    return '<div class="warn" style="margin-top:4px">No está en la lista de clientes.</div>' +
+      (sim.length ? '<div style="margin-top:4px" class="small">¿Es alguno de estos? ' + sim.map(c => '<button class="btn sm" style="margin:2px 4px 2px 0" data-a="clipick" data-v="' + E(c.nombre) + '">' + E(c.nombre) + '</button>').join('') + '</div>' : '') +
+      (edita() ? '<div style="margin-top:4px"><button class="btn sm pri" data-a="clicrear">➕ Crear cliente «' + E(cliN(v)) + '»</button> <span class="dim small">se guarda en mayúsculas, como en SGA</span></div>' : '<div class="dim small" style="margin-top:4px">Pedile a quien carga remitos que lo cree.</div>');
+  }
+  function cliRefresh() { const st = document.getElementById('dm-r-clistate'); if (st) st.innerHTML = cliStateHtml(); renderLines(); checkDup(); }
   function remHtml() {
     const R = D.rem;
     if (!R.fec) R.fec = hoyIso();
@@ -11095,10 +11134,10 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       <p class="dim small" id="dm-rem-hint" style="margin:8px 0 12px">${remHint()}</p>
       <div class="grid"><div class="fld"><label>Nº de remito</label><input id="dm-r-num" value="${E(R.num)}" placeholder="ej. 2750"></div>
         <div class="fld"><label>Fecha</label><input id="dm-r-fec" type="date" value="${E(R.fec)}" max="${hoyIso()}"></div>
-        <div class="fld"><label>Cliente</label><input id="dm-r-cli" list="dm-dl-cli" value="${E(R.cli)}" placeholder="Elegí o escribí uno nuevo"><datalist id="dm-dl-cli">${allClients().map(c => '<option value="' + E(c) + '">').join('')}</datalist></div></div>
+        <div class="fld"><label>Cliente</label><input id="dm-r-cli" list="dm-dl-cli" value="${E(R.cli)}" placeholder="${D.clientes ? 'Escribí y elegí de la lista' : 'Elegí o escribí uno nuevo'}" autocomplete="off"><datalist id="dm-dl-cli">${D.clientes ? D.clientes.slice().sort((a, b) => a.nombre.toLowerCase() < b.nombre.toLowerCase() ? -1 : 1).map(c => '<option value="' + E(c.nombre) + '" label="' + E(c.codigo) + '">').join('') : allClients().map(c => '<option value="' + E(c) + '">').join('')}</datalist><div class="small" id="dm-r-clistate" style="margin-top:4px">${cliStateHtml()}</div></div></div>
       <div id="dm-r-warn"></div>
       <h3>Elementos del remito</h3>
-      <div class="tw"><table class="lines"><thead><tr><th>Elemento / modelo</th><th>Caja de noyo</th><th>Cant. cajas</th><th>Observaciones</th><th></th></tr></thead><tbody id="dm-lines"></tbody></table></div>
+      <div class="tw"><table class="lines"><thead><tr><th>Elemento / modelo</th><th>Material</th><th>Caja de noyo</th><th>Cant. cajas</th><th>Observaciones</th><th></th></tr></thead><tbody id="dm-lines"></tbody></table></div>
       <datalist id="dm-dl-mod"></datalist>
       <div class="row2" style="margin-top:10px"><button class="btn sm" data-a="addline">+ Agregar elemento</button></div>
       <div class="row2" style="margin-top:14px"><button class="btn pri" id="dm-guardar" data-a="guardar">Guardar remito</button><button class="btn" data-a="limpiar">Limpiar</button></div></div>
@@ -11107,10 +11146,27 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   const remHint = () => D.rem.tipo === 'E' ? 'Entrada: el cliente trae modelos o cajas de noyo a la planta. Cada elemento queda “en planta” (verde).' : 'Salida: se devuelve o se envía un modelo. El elemento pasa a “salió” (rojo) con este Nº de remito.';
   const normN = s => norm(s).replace(/\s+/g, ' ').trim();
   const findModel = (cli, txt) => { const n = normN(txt); if (!n) return null; return D.mods.find(m => normN(m.cliente) === normN(cli) && normN(m.nombre) === n) || null; };
-  function lineHint(l, cli) {
+  function modSimilares(cli, txt) {
+    const n = normN(txt); if (!n || n.length < 3) return [];
+    const A = new Set(tk(txt)), out = [];
+    D.mods.forEach(m => {
+      if (normN(m.cliente) !== normN(cli)) return;
+      const nn = normN(m.nombre); let sc = 0;
+      if (nn.includes(n) || n.includes(nn)) sc = 0.9;
+      else { const L = Math.max(n.length, nn.length); sc = L ? 1 - lev(n, nn) / L : 0; }
+      sc = Math.max(sc, jac(A, m._t || new Set(tk(m.nombre))) >= 0.5 ? 0.8 : 0);
+      if (sc >= 0.7) out.push([sc, m]);
+    });
+    return out.sort((a, b) => b[0] - a[0]).slice(0, 3).map(x => x[1]);
+  }
+  function lineHint(l, cli, i) {
     if (!l.el.trim()) return '';
     const m = findModel(cli, l.el);
-    if (!m) return '<span class="tag">Modelo nuevo</span> <span class="dim">se crea al guardar</span>';
+    if (!m) {
+      const sim = modSimilares(cli, l.el, i);
+      return '<span class="tag">Modelo nuevo</span> <span class="dim">' + (D.rem.tipo === 'S' ? 'no figura en el depósito de este cliente; se crea al guardar' : 'se crea al guardar') + '</span>' +
+        (sim.length ? '<div class="small" style="margin-top:3px">¿Es este modelo que ya está cargado? ' + sim.map(x => '<button class="btn sm" style="margin:2px 4px 2px 0" data-a="modpick" data-i="' + i + '" data-id="' + x.id + '">' + E(x.nombre) + '</button>').join('') + '</div>' : '');
+    }
     let h = pill(m.estado) + ' <span class="dim">modelo existente</span>';
     if (D.rem.tipo === 'S' && m.estado !== 'planta') h += '<div class="warn">⚠ Figura como “' + LBL[m.estado].toLowerCase() + '”. Se puede guardar igual.</div>';
     if (D.rem.tipo === 'E' && m.estado === 'planta') h += '<div class="warn">⚠ Ya figura en planta. ¿Es otra unidad o una entrada duplicada?</div>';
@@ -11118,16 +11174,17 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   }
   function renderLines() {
     const tb = document.getElementById('dm-lines'); if (!tb) return;
-    const cli = D.rem.cli.trim();
+    const cli = cliEf();
     const dl = document.getElementById('dm-dl-mod'); if (dl) dl.innerHTML = D.mods.filter(m => !cli || normN(m.cliente) === normN(cli)).map(m => '<option value="' + E(m.nombre) + '">').join('');
-    tb.innerHTML = D.rem.lines.map((l, i) => `<tr data-i="${i}"><td><input class="l-el" data-i="${i}" value="${E(l.el)}" list="dm-dl-mod" placeholder="Nombre del modelo" aria-label="Elemento"><div class="lh" id="dm-lh-${i}">${lineHint(l, cli)}</div></td>
+    tb.innerHTML = D.rem.lines.map((l, i) => `<tr data-i="${i}"><td><input class="l-el" data-i="${i}" value="${E(l.el)}" list="dm-dl-mod" placeholder="Nombre del modelo" aria-label="Elemento"><div class="lh" id="dm-lh-${i}">${lineHint(l, cli, i)}</div></td>
+      <td style="width:120px"><select class="l-mat" data-i="${i}" aria-label="Material del elemento"><option value="">—</option>${(MATERIALES.indexOf(l.mat) < 0 && l.mat ? MATERIALES.concat([l.mat]) : MATERIALES).map(x => '<option' + (l.mat === x ? ' selected' : '') + '>' + E(x) + '</option>').join('')}</select></td>
       <td style="width:100px"><select class="l-caja" data-i="${i}"><option${l.caja === 'No' ? ' selected' : ''}>No</option><option${l.caja === 'Sí' ? ' selected' : ''}>Sí</option></select></td>
       <td style="width:90px"><input class="l-cn" data-i="${i}" type="number" min="0" value="${E(l.cn)}"></td>
       <td><input class="l-o" data-i="${i}" value="${E(l.o)}" placeholder="Opcional"></td>
       <td style="width:44px">${D.rem.lines.length > 1 ? '<button class="btn sm" data-a="delline" data-i="' + i + '" aria-label="Quitar">✕</button>' : ''}</td></tr>`).join('');
   }
   function checkDup() {
-    const n = D.rem.num.trim(), cli = D.rem.cli.trim(), w = document.getElementById('dm-r-warn'); if (!w) return;
+    const n = D.rem.num.trim(), cli = cliEf(), w = document.getElementById('dm-r-warn'); if (!w) return;
     let h = '';
     if (n && cli) {
       const dup = D.movs.some(z => z.remito === n && z.tipo === D.rem.tipo && D.byId.get(z.modelo_id) && normN(D.byId.get(z.modelo_id).cliente) === normN(cli));
@@ -11216,7 +11273,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     if (m._cods.length && !D.arts && !D.artsLoading) cargarArts();
     let h = '<div class="scrim" data-a="cerrardr"></div><aside class="drawer" role="dialog" aria-label="Detalle del modelo"><div class="row2" style="justify-content:space-between"><span>' + pill(m.estado) + '</span><button class="btn sm" data-a="cerrardr">Cerrar ✕</button></div>';
     if (D.edit) {
-      h += '<h2>Editar modelo</h2><div class="grid" style="margin-top:8px"><div class="fld"><label>Nombre</label><input id="dm-e-n" value="' + E(m.nombre) + '"></div><div class="fld"><label>Cliente</label><input id="dm-e-c" value="' + E(m.cliente) + '" list="dm-dl-cli2"><datalist id="dm-dl-cli2">' + allClients().map(c => '<option value="' + E(c) + '">').join('') + '</datalist></div><div class="fld"><label>Cajas de noyo</label><input id="dm-e-j" type="number" min="0" value="' + (m.caja_noyo || 0) + '"></div><div class="fld"><label>Tipo de modelo</label><input id="dm-e-t" value="' + E(m.tipo_modelo || '') + '" placeholder="madera, plástico, telgopor…"></div></div><div class="row2" style="margin-top:10px"><button class="btn pri" data-a="guardaredit" data-id="' + m.id + '">Guardar</button><button class="btn" data-a="editar" data-v="0">Cancelar</button></div>';
+      h += '<h2>Editar modelo</h2><div class="grid" style="margin-top:8px"><div class="fld"><label>Nombre</label><input id="dm-e-n" value="' + E(m.nombre) + '"></div><div class="fld"><label>Cliente</label><input id="dm-e-c" value="' + E(m.cliente) + '" list="dm-dl-cli2"><datalist id="dm-dl-cli2">' + allClients().map(c => '<option value="' + E(c) + '">').join('') + '</datalist></div><div class="fld"><label>Cajas de noyo</label><input id="dm-e-j" type="number" min="0" value="' + (m.caja_noyo || 0) + '"></div><div class="fld"><label>Material del modelo</label><input id="dm-e-t" value="' + E(m.tipo_modelo || '') + '" placeholder="madera, plástico, telgopor…"></div></div><div class="row2" style="margin-top:10px"><button class="btn pri" data-a="guardaredit" data-id="' + m.id + '">Guardar</button><button class="btn" data-a="editar" data-v="0">Cancelar</button></div>';
     } else {
       h += '<h2>' + E(m.nombre) + '</h2><div class="dim small">' + E(m.cliente) + (m.tipo_modelo ? ' · modelo de ' + E(m.tipo_modelo) : '') + (m.caja_noyo ? ' · ' + m.caja_noyo + (m.caja_noyo > 1 ? ' cajas' : ' caja') + ' de noyo' : '') + '</div>';
     }
@@ -11307,18 +11364,19 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   function cerrarDrawers() { D.sel = null; D.link = null; D.edit = false; D.unir = false; D.pick = {}; D.lq = ''; pintar(); }
 
   async function guardarRemito() {
-    const R = D.rem, num = R.num.trim(), cli = R.cli.trim();
+    const R = D.rem, num = R.num.trim(), cli = cliEf();
     const lineas = R.lines.filter(l => l.el.trim());
     if (!num) return toast('Falta el Nº de remito', 'error');
     if (!R.fec) return toast('Falta la fecha', 'error');
     if (!cli) return toast('Falta el cliente', 'error');
+    if (D.clientes && !cliCanon(cli)) return toast('El cliente no está en la lista: elegilo de la lista o creálo con «➕ Crear cliente»', 'error');
     if (!lineas.length) return toast('Cargá al menos un elemento', 'error');
     if (D.busy) return; D.busy = true;
     const b = document.getElementById('dm-guardar'); if (b) { b.disabled = true; b.textContent = 'Guardando…'; }
     try {
       const res = await rpc('dm_cargar_remito', {
         p_tipo: R.tipo, p_remito: num, p_fecha: R.fec, p_cliente: cli,
-        p_lineas: lineas.map(l => ({ nombre: l.el.trim(), cajas: l.caja === 'Sí' ? (Math.max(1, parseInt(l.cn, 10) || 1)) : 0, obs: l.o.trim() })),
+        p_lineas: lineas.map(l => ({ nombre: l.el.trim(), material: l.mat || '', cajas: l.caja === 'Sí' ? (Math.max(1, parseInt(l.cn, 10) || 1)) : 0, obs: l.o.trim() })),
       });
       const ids = [], nuevos = [];
       ((res && res.modelos) || []).forEach(x => { if (ids.indexOf(x.modelo_id) < 0) ids.push(x.modelo_id); if (x.nuevo && nuevos.indexOf(x.modelo_id) < 0) nuevos.push(x.modelo_id); });
@@ -11422,6 +11480,17 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     tipo: (_, t) => { D.rem.tipo = t.getAttribute('data-v'); pintar(); },
     addline: () => { D.rem.lines.push(emptyLine()); renderLines(); const i = document.querySelectorAll('#dm-lines .l-el'); if (i.length) i[i.length - 1].focus(); },
     delline: (_, t) => { D.rem.lines.splice(Number(t.getAttribute('data-i')), 1); if (!D.rem.lines.length) D.rem.lines = [emptyLine()]; renderLines(); },
+    clipick: (_, t) => { D.rem.cli = t.getAttribute('data-v') || ''; const i = document.getElementById('dm-r-cli'); if (i) i.value = D.rem.cli; cliRefresh(); },
+    clicrear: async () => {
+      const v = D.rem.cli.trim(); if (!v || D.busy) return; D.busy = true;
+      try { const nombre = await rpc('dm_crear_cliente', { p_nombre: v }); await cargarClientes(); D.rem.cli = nombre || v; const i = document.getElementById('dm-r-cli'); if (i) i.value = D.rem.cli; toast('Cliente «' + D.rem.cli + '» creado: ya está en la lista para todos', 'success'); pintar(); }
+      catch (e) { toast(e.message, 'error'); }
+      D.busy = false;
+    },
+    modpick: (_, t) => {
+      const i = Number(t.getAttribute('data-i')), m = D.byId.get(Number(t.getAttribute('data-id'))), l = D.rem.lines[i]; if (!m || !l) return;
+      l.el = m.nombre; if (!l.mat && m.tipo_modelo) l.mat = m.tipo_modelo; renderLines();
+    },
     limpiar: () => { D.rem = { tipo: D.rem.tipo, num: '', fec: hoyIso(), cli: '', lines: [emptyLine()] }; pintar(); },
     guardar: () => guardarRemito(),
   };
@@ -11435,14 +11504,19 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     else if (id === 'dm-vq') { D.vq = t.value; pintarVinTabla(); }
     else if (id === 'dm-r-num') { D.rem.num = t.value; checkDup(); }
     else if (id === 'dm-r-fec') { D.rem.fec = t.value; }
-    else if (id === 'dm-r-cli') { D.rem.cli = t.value; renderLines(); checkDup(); }
+    else if (id === 'dm-r-cli') { D.rem.cli = t.value; cliRefresh(); }
     else if (id === 'dm-lq') { D.lq = t.value; const r = document.getElementById('dm-lkres'); if (r) r.innerHTML = lkRes(); }
     else if (id === 'dm-uq') {
       D.uq = t.value; const m = D.byId.get(D.sel); if (!m) return;
       const ws = tk(D.uq), L = D.mods.filter(x => x.id !== m.id && (!ws.length ? mismoCliente(x._ck, m._ck) : ws.every(w => x._b.includes(w)))).slice(0, 8);
       const l = document.getElementById('dm-ulist'); if (l) l.innerHTML = unirLista(L);
     }
-    else if (c.contains('l-el')) { const i = Number(t.getAttribute('data-i')); D.rem.lines[i].el = t.value; const h = document.getElementById('dm-lh-' + i); if (h) h.innerHTML = lineHint(D.rem.lines[i], D.rem.cli.trim()); }
+    else if (c.contains('l-el')) {
+      const i = Number(t.getAttribute('data-i')), l = D.rem.lines[i]; l.el = t.value;
+      const m = findModel(cliEf(), l.el);
+      if (m && !l.mat && m.tipo_modelo) { l.mat = m.tipo_modelo; const sel = document.querySelector('#dm-lines .l-mat[data-i="' + i + '"]'); if (sel) { if (![...sel.options].some(o => o.value === l.mat)) sel.add(new Option(l.mat, l.mat)); sel.value = l.mat; } }
+      const h = document.getElementById('dm-lh-' + i); if (h) h.innerHTML = lineHint(l, cliEf(), i);
+    }
     else if (c.contains('l-cn')) { D.rem.lines[Number(t.getAttribute('data-i'))].cn = t.value; }
     else if (c.contains('l-o')) { D.rem.lines[Number(t.getAttribute('data-i'))].o = t.value; }
   }
@@ -11451,6 +11525,8 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     if (id === 'dm-cli') { D.cli = t.value; D.lim = 200; const l = document.getElementById('dm-lista'); if (l) l.innerHTML = listaHtml(); }
     else if (id === 'dm-vcli') { D.vcli = t.value; pintarVinTabla(); }
     else if (id === 'dm-r-fec') { D.rem.fec = t.value; }
+    else if (id === 'dm-r-cli') { const cn = cliCanon(t.value); if (cn && cn !== t.value) { t.value = cn; D.rem.cli = cn; cliRefresh(); } }
+    else if (c.contains('l-mat')) { D.rem.lines[Number(t.getAttribute('data-i'))].mat = t.value; }
     else if (c.contains('l-caja')) {
       const i = Number(t.getAttribute('data-i')), l = D.rem.lines[i]; l.caja = t.value;
       if (l.caja === 'Sí' && !l.cn) l.cn = '1'; if (l.caja === 'No') l.cn = '';
