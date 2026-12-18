@@ -10909,6 +10909,10 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
 #dm-root .seg button{background:var(--card);border:0;color:#e2e8f0;padding:8px 18px;cursor:pointer;font-weight:700}
 #dm-root .seg button.on.e{background:#059669;color:#fff}#dm-root .seg button.on.s{background:#dc2626;color:#fff}#dm-root .seg button.on.n{background:var(--acc);color:#0f172a}
 #dm-root .cols2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px}
+#dm-root .cols2.rem{grid-template-columns:minmax(0,2.6fr) minmax(210px,1fr)}
+#dm-root .cols2.rem .sess{font-size:.82rem}
+#dm-root .lines{min-width:820px}#dm-root .lines td:first-child{min-width:300px}#dm-root .lines td:last-child{width:44px}#dm-root .lines .l-o{min-width:170px}
+@media (max-width:1000px){#dm-root .cols2.rem{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:860px){#dm-root .cols2{grid-template-columns:minmax(0,1fr)}}
 #dm-root .lines td{padding:5px 6px;border-bottom:0}#dm-root .lines input,#dm-root .lines select{width:100%}
 #dm-root .lh{font-size:.74rem;margin-top:3px}
@@ -11129,7 +11133,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const R = D.rem;
     if (!R.fec) R.fec = hoyIso();
     if (!D.arts && !D.artsLoading) cargarArts();
-    return `<div class="cols2"><div class="panel"><h2>Nuevo remito</h2>
+    return `<div class="cols2 rem"><div class="panel"><h2>Nuevo remito</h2>
       <div class="seg"><button class="e${R.tipo === 'E' ? ' on' : ''}" data-a="tipo" data-v="E">Entrada</button><button class="s${R.tipo === 'S' ? ' on' : ''}" data-a="tipo" data-v="S">Salida</button></div>
       <p class="dim small" id="dm-rem-hint" style="margin:8px 0 12px">${remHint()}</p>
       <div class="grid"><div class="fld"><label>Nº de remito</label><input id="dm-r-num" value="${E(R.num)}" placeholder="ej. 2750"></div>
@@ -11141,7 +11145,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       <datalist id="dm-dl-mod"></datalist>
       <div class="row2" style="margin-top:10px"><button class="btn sm" data-a="addline">+ Agregar elemento</button></div>
       <div class="row2" style="margin-top:14px"><button class="btn pri" id="dm-guardar" data-a="guardar">Guardar remito</button><button class="btn" data-a="limpiar">Limpiar</button></div></div>
-      <div class="panel"><h2>Cargados en esta sesión</h2><div id="dm-sess"></div></div></div>`;
+      <div class="panel sess"><h2>Cargados en esta sesión</h2><div id="dm-sess"></div></div></div>`;
   }
   const remHint = () => D.rem.tipo === 'E' ? 'Entrada: el cliente trae modelos o cajas de noyo a la planta. Cada elemento queda “en planta” (verde).' : 'Salida: se devuelve o se envía un modelo. El elemento pasa a “salió” (rojo) con este Nº de remito.';
   const normN = s => norm(s).replace(/\s+/g, ' ').trim();
