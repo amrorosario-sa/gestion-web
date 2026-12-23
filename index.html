@@ -10912,6 +10912,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
 #dm-root .cols2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px}
 #dm-root .cols2.rem{grid-template-columns:minmax(0,2.6fr) minmax(210px,1fr)}
 #dm-root .cols2.rem .sess{font-size:.82rem}
+#dm-root #dm-lines td{background:rgba(59,130,246,.08)}
 #dm-root .lines{min-width:820px}#dm-root .lines td:first-child{min-width:300px}#dm-root .lines td:last-child{width:44px}#dm-root .lines .l-o{min-width:170px}
 @media (max-width:1000px){#dm-root .cols2.rem{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:860px){#dm-root .cols2{grid-template-columns:minmax(0,1fr)}}
@@ -11045,6 +11046,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const r = document.createElement('div'); r.id = 'dm-root'; r.innerHTML = '<div class="wrap" id="dm-wrap"></div><div id="dm-ov"></div>'; document.body.appendChild(r);
     r.addEventListener('click', onClick); r.addEventListener('input', onInput); r.addEventListener('change', onChange);
+    r.addEventListener('keydown', ev => { const t = ev.target; if (ev.key === 'Enter' && D.tab === 'rem' && t.closest && t.closest('#dm-lines') && !t.classList.contains('l-aq') && t.tagName !== 'BUTTON') setTimeout(() => ACC.stpass(), 0); });
   }
   const cnt = f => D.mods.filter(m => f === 'todos' || m.estado === f).length;
   function tiles() {
@@ -11068,7 +11070,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       h += tiles() + tabs() + '<div id="dm-body">' + cuerpo() + '</div>';
     }
     w.innerHTML = h;
-    if (D.ready) { if (D.tab === 'rem') { renderLines(); checkDup(); renderSess(); } if (D.tab === 'vin') { pintarVinTabla(); } }
+    if (D.ready) { if (D.tab === 'rem') { renderLines(); checkDup(); renderSess(); pintarRms(); } if (D.tab === 'vin') { pintarVinTabla(); } }
     pintarDrawer();
   }
   function cuerpo() { return D.tab === 'rem' ? remHtml() : D.tab === 'vin' ? vinHtml() : D.tab === 'rms' ? rmsHtml() : depHtml(); }
@@ -11145,19 +11147,22 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const R = D.rem;
     if (!R.fec) R.fec = hoyIso();
     if (!D.arts && !D.artsLoading) cargarArts();
-    return `<div class="cols2 rem"><div class="panel"><h2>Nuevo remito</h2>
+    return `<div class="rem1"><div class="panel"><h2>Nuevo remito</h2>
       <div class="seg"><button class="e${R.tipo === 'E' ? ' on' : ''}" data-a="tipo" data-v="E">Entrada</button><button class="s${R.tipo === 'S' ? ' on' : ''}" data-a="tipo" data-v="S">Salida</button></div>
       <p class="dim small" id="dm-rem-hint" style="margin:8px 0 12px">${remHint()}</p>
       <div class="grid"><div class="fld"><label>Nº de remito</label><input id="dm-r-num" value="${E(R.num)}" placeholder="ej. 2750"></div>
         <div class="fld"><label>Fecha</label><input id="dm-r-fec" type="date" value="${E(R.fec)}" max="${hoyIso()}"></div>
         <div class="fld"><label>Cliente</label><input id="dm-r-cli" list="dm-dl-cli" value="${E(R.cli)}" placeholder="${D.clientes ? 'Escribí y elegí de la lista' : 'Elegí o escribí uno nuevo'}" autocomplete="off"><datalist id="dm-dl-cli">${D.clientes ? D.clientes.slice().sort((a, b) => a.nombre.toLowerCase() < b.nombre.toLowerCase() ? -1 : 1).map(c => '<option value="' + E(c.nombre) + '" label="' + E(c.codigo) + '">').join('') : allClients().map(c => '<option value="' + E(c) + '">').join('')}</datalist><div class="small" id="dm-r-clistate" style="margin-top:4px">${cliStateHtml()}</div></div></div>
       <div id="dm-r-warn"></div>
-      <h3>Elementos del remito</h3>
+      <h3>Cargar elemento <span class="dim small">· completalo y apretá Enter para pasarlo al listado de abajo</span></h3>
       <div class="tw"><table class="lines"><thead><tr><th>Elemento / modelo</th><th>Material</th><th>Caja de noyo</th><th>Cant. cajas</th><th>Observaciones</th><th></th></tr></thead><tbody id="dm-lines"></tbody></table></div>
       <datalist id="dm-dl-mod"></datalist>
-      <div class="row2" style="margin-top:10px"><button class="btn sm" data-a="addline">+ Agregar elemento</button></div>
+      <div class="row2" style="margin-top:10px"><button class="btn sm" data-a="stpass">Pasar al listado (Enter ↵)</button></div>
+      <h3>Elementos de este remito <span class="tag ok" id="dm-cnt">0</span></h3>
+      <div class="tw"><table class="lines"><thead><tr><th style="width:34px">#</th><th>Elemento / modelo</th><th>Material</th><th>Caja de noyo</th><th>Cant. cajas</th><th>Observaciones</th><th></th></tr></thead><tbody id="dm-staged"></tbody></table></div>
+      <div class="dim small" id="dm-st-empty" style="padding:10px 4px">Todavía no pasaste ningún elemento. Los que cargues arriba van quedando acá.</div>
       <div class="row2" style="margin-top:14px"><button class="btn pri" id="dm-guardar" data-a="guardar">Guardar remito</button><button class="btn" data-a="limpiar">Limpiar</button></div></div>
-      <div class="panel sess"><h2>Cargados en esta sesión</h2><div id="dm-sess"></div></div></div>`;
+      <div class="panel"><h2>Remitos cargados</h2><p class="dim small" style="margin:-4px 0 8px">Los más nuevos arriba; queda abierto el último que guardaste. Para buscar entre todos, usá la solapa «Remitos cargados».</p><div id="dm-rlista"></div></div></div>`;
   }
   const remHint = () => D.rem.tipo === 'E' ? 'Entrada: el cliente trae modelos o cajas de noyo a la planta. Cada elemento queda “en planta” (verde).' : 'Salida: se devuelve o se envía un modelo. El elemento pasa a “salió” (rojo) con este Nº de remito.';
   const normN = s => norm(s).replace(/\s+/g, ' ').trim();
@@ -11225,12 +11230,24 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const tb = document.getElementById('dm-lines'); if (!tb) return;
     const cli = cliEf();
     const dl = document.getElementById('dm-dl-mod'); if (dl) dl.innerHTML = D.mods.filter(m => !cli || normN(m.cliente) === normN(cli)).map(m => '<option value="' + E(m.nombre) + '">').join('');
-    tb.innerHTML = D.rem.lines.map((l, i) => `<tr data-i="${i}"><td><input class="l-el" data-i="${i}" value="${E(l.el)}" list="dm-dl-mod" placeholder="Nombre del modelo" aria-label="Elemento"><div class="lh" id="dm-lh-${i}">${lineHint(l, cli, i)}</div><div class="ab" id="dm-ab-${i}">${abHtml(l, i)}</div></td>
+    const iLast = D.rem.lines.length - 1;
+    tb.innerHTML = D.rem.lines.map((l, i) => i !== iLast ? '' : `<tr data-i="${i}"><td><input class="l-el" data-i="${i}" value="${E(l.el)}" list="dm-dl-mod" placeholder="Nombre del modelo" aria-label="Elemento"><div class="lh" id="dm-lh-${i}">${lineHint(l, cli, i)}</div><div class="ab" id="dm-ab-${i}">${abHtml(l, i)}</div></td>
       <td style="width:120px"><select class="l-mat" data-i="${i}" aria-label="Material del elemento"><option value="">—</option>${(MATERIALES.indexOf(l.mat) < 0 && l.mat ? MATERIALES.concat([l.mat]) : MATERIALES).map(x => '<option' + (l.mat === x ? ' selected' : '') + '>' + E(x) + '</option>').join('')}</select></td>
       <td style="width:100px"><select class="l-caja" data-i="${i}"><option${l.caja === 'No' ? ' selected' : ''}>No</option><option${l.caja === 'Sí' ? ' selected' : ''}>Sí</option></select></td>
       <td style="width:90px"><input class="l-cn" data-i="${i}" type="number" min="0" value="${E(l.cn)}"></td>
       <td><input class="l-o" data-i="${i}" value="${E(l.o)}" placeholder="Opcional"></td>
-      <td style="width:44px">${D.rem.lines.length > 1 ? '<button class="btn sm" data-a="delline" data-i="' + i + '" aria-label="Quitar">✕</button>' : ''}</td></tr>`).join('');
+      <td style="width:44px"></td></tr>`).join('');
+    const st = document.getElementById('dm-staged');
+    if (st) {
+      st.innerHTML = D.rem.lines.map((l, i) => i === iLast ? '' : `<tr><td class="dim">${i + 1}</td><td>${E(l.el)}${l.arts && l.arts.length ? ' <span class="tag ok">' + nArt(l.arts.length) + '</span>' : ''}</td><td>${E(l.mat || '—')}</td><td>${l.caja === 'Sí' ? 'Sí' + (l.cn ? ' · ' + E(l.cn) : '') : 'No'}</td><td>${l.caja === 'Sí' ? E(l.cn || '1') : '—'}</td><td class="dim">${E(l.o || '—')}</td><td style="white-space:nowrap"><button class="btn sm" data-a="stedit" data-i="${i}">Editar</button> <button class="btn sm" data-a="delline" data-i="${i}" aria-label="Quitar">Quitar</button></td></tr>`).join('');
+      const vac = document.getElementById('dm-st-empty'); if (vac) vac.style.display = iLast > 0 ? 'none' : '';
+    }
+    updCount();
+  }
+  function updCount() {
+    const n = D.rem.lines.filter(l => l.el.trim()).length;
+    const c = document.getElementById('dm-cnt'); if (c) c.textContent = String(D.rem.lines.slice(0, -1).filter(l => l.el.trim()).length);
+    const b = document.getElementById('dm-guardar'); if (b && !D.busy) b.textContent = 'Guardar remito' + (n ? ' (' + n + (n === 1 ? ' elemento)' : ' elementos)') : '');
   }
   function checkDup() {
     const n = D.rem.num.trim(), cli = cliEf(), w = document.getElementById('dm-r-warn'); if (!w) return;
@@ -11277,9 +11294,12 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   }
   const pintarRms = () => { const l = document.getElementById('dm-rlista'); if (l) l.innerHTML = rmsLista(); };
   function rmsLista() {
-    const ws = tk(D.rq), G = grupos().filter(r => (!D.rtipo || r.tipo === D.rtipo) && ws.every(w => r.b.includes(w)));
-    if (!G.length) return '<div class="dim" style="padding:14px">No hay remitos que coincidan.</div>';
-    return G.slice(0, D.rlim).map(rgHtml).join('') + (G.length > D.rlim ? '<div style="text-align:center;margin:10px"><button class="btn" data-a="rmas">Ver más (' + (G.length - D.rlim) + ' remitos)</button></div>' : '');
+    const rec = D.tab === 'rem';                                   // debajo del formulario: los últimos cargados, sin filtros
+    const ws = rec ? [] : tk(D.rq), G = grupos().filter(r => rec || ((!D.rtipo || r.tipo === D.rtipo) && ws.every(w => r.b.includes(w))));
+    if (rec) { const mx = r => Math.max.apply(null, r.movs.map(z => z.id)); G.sort((a, b) => mx(b) - mx(a)); }
+    const lim = rec ? (D.rlimR || 8) : D.rlim;
+    if (!G.length) return '<div class="dim" style="padding:14px">' + (rec ? 'Todavía no hay remitos cargados.' : 'No hay remitos que coincidan.') + '</div>';
+    return G.slice(0, lim).map(rgHtml).join('') + (G.length > lim ? '<div style="text-align:center;margin:10px"><button class="btn" data-a="rmas">Ver más (' + (G.length - lim) + ' remitos)</button></div>' : '');
   }
   function rfForm(f) {
     const mats = (f.mat && MATERIALES.indexOf(f.mat) < 0) ? MATERIALES.concat([f.mat]) : MATERIALES;
@@ -11502,6 +11522,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       const ids = [], nuevos = [];
       ((res && res.modelos) || []).forEach(x => { if (ids.indexOf(x.modelo_id) < 0) ids.push(x.modelo_id); if (x.nuevo && nuevos.indexOf(x.modelo_id) < 0) nuevos.push(x.modelo_id); });
       await cargar(true);
+      try { const z = D.movs.find(x => ids.indexOf(x.modelo_id) >= 0 && x.remito === num && x.tipo === R.tipo && x.fecha === R.fec); if (z) { D.rk = rkey(z); D.rf = null; } } catch (e) { /* solo cosmético */ }
       D.sess.unshift({ tipo: R.tipo, num, fec: R.fec, cli, ids, nuevos, omitidos: (res && res.omitidos) || 0 });
       R.num = ''; R.lines = [emptyLine()];
       toast('Remito ' + num + ' guardado (' + ids.length + (ids.length === 1 ? ' elemento' : ' elementos') + ')' + (res && res.omitidos ? ' · ' + res.omitidos + ' ya estaba(n) cargado(s)' : '') + (nVin ? ' · ' + nArt(nVin) + ' vinculados' : ''), 'success');
@@ -11509,7 +11530,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       const sinVinc = nuevos.filter(id => { const m = D.byId.get(id); return m && !m._cods.length; });
       if (R.tipo === 'E' && sinVinc.length) { await cargarArts(); abrirVinculo('m', sinVinc[0]); }
       else pintar();
-    } catch (e) { toast(e.message, 'error'); const b2 = document.getElementById('dm-guardar'); if (b2) { b2.disabled = false; b2.textContent = 'Guardar remito'; } }
+    } catch (e) { toast(e.message, 'error'); const b2 = document.getElementById('dm-guardar'); if (b2) { b2.disabled = false; updCount(); } }
     D.busy = false;
   }
 
@@ -11602,6 +11623,17 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     vfil: (_, t) => { D.vf = t.getAttribute('data-v'); pintar(); },
     tipo: (_, t) => { D.rem.tipo = t.getAttribute('data-v'); pintar(); },
     addline: () => { D.rem.lines.push(emptyLine()); renderLines(); const i = document.querySelectorAll('#dm-lines .l-el'); if (i.length) i[i.length - 1].focus(); },
+    stpass: () => {
+      const L = D.rem.lines, l = L[L.length - 1];
+      if (!l || !l.el.trim()) { toast('Escribí el elemento antes de pasarlo al listado', 'error'); const i = document.querySelector('#dm-lines .l-el'); if (i) i.focus(); return; }
+      ACC.addline();
+    },
+    stedit: (_, t) => {
+      const L = D.rem.lines, i = Number(t.getAttribute('data-i')); if (!L[i] || i === L.length - 1) return;
+      const x = L.splice(i, 1)[0], last = L[L.length - 1];
+      if (last && !last.el.trim() && !(last.arts && last.arts.length)) L.pop();
+      L.push(x); renderLines(); const f = document.querySelector('#dm-lines .l-el'); if (f) f.focus();
+    },
     delline: (_, t) => { D.rem.lines.splice(Number(t.getAttribute('data-i')), 1); if (!D.rem.lines.length) D.rem.lines = [emptyLine()]; renderLines(); },
     clipick: (_, t) => { D.rem.cli = t.getAttribute('data-v') || ''; const i = document.getElementById('dm-r-cli'); if (i) i.value = D.rem.cli; cliRefresh(); },
     clicrear: async () => {
@@ -11628,7 +11660,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     },
     rk: (_, t) => { const k = t.getAttribute('data-k'); D.rk = D.rk === k ? null : k; D.rf = null; pintarRms(); },
     rtipo: (_, t) => { D.rtipo = t.getAttribute('data-v') || ''; D.rlim = 60; pintar(); },
-    rmas: () => { D.rlim += 60; pintarRms(); },
+    rmas: () => { if (D.tab === 'rem') D.rlimR = (D.rlimR || 8) + 20; else D.rlim += 60; pintarRms(); },
     rledit: (_, t) => { const z = D.movs.find(x => x.id === Number(t.getAttribute('data-id'))); if (!z || !puedeMov(z)) return; abrirLineaEdit(z); pintarRms(); },
     rhedit: (_, t) => { const g = grupos().find(r => r.k === t.getAttribute('data-k')); if (!g || !g.ok) return; D.rf = { mode: 'hdr', k: g.k, tipo: g.tipo, fecha: g.fecha, remito: g.remito }; pintarRms(); },
     rfcancel: () => { D.rf = null; pintarRms(); },
@@ -11693,7 +11725,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       const l = document.getElementById('dm-ulist'); if (l) l.innerHTML = unirLista(L);
     }
     else if (c.contains('l-el')) {
-      const i = Number(t.getAttribute('data-i')), l = D.rem.lines[i]; l.el = t.value;
+      const i = Number(t.getAttribute('data-i')), l = D.rem.lines[i]; l.el = t.value; updCount();
       const m = findModel(cliEf(), l.el);
       if (m && !l.mat && m.tipo_modelo) { l.mat = m.tipo_modelo; const sel = document.querySelector('#dm-lines .l-mat[data-i="' + i + '"]'); if (sel) { if (![...sel.options].some(o => o.value === l.mat)) sel.add(new Option(l.mat, l.mat)); sel.value = l.mat; } }
       const h = document.getElementById('dm-lh-' + i); if (h) h.innerHTML = lineHint(l, cliEf(), i);
