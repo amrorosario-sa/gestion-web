@@ -2149,6 +2149,7 @@ async function bootApp() {
   applyInspectorVisibility();
   applyFilters();
   try { if (window.dmPrecargar) window.dmPrecargar(); } catch (e) { console.warn('Depósito de modelos:', e); }
+  try { if (window.pedPreciosPrecargar) window.pedPreciosPrecargar(); } catch (e) { console.warn('Precios en Pedidos:', e); }
   window.__bootOk = true; bootMsg(null);
   const __tot = performance.now() - __t0; window.__boot = { total: Math.round(__tot), pedidos: Math.round(__lap.pedidos || 0), tablas: Math.round(__lap.tablas || 0) };
   console.log('Carga inicial (ms):', window.__boot);
@@ -6600,7 +6601,7 @@ function showToast(message, kind) {
           <td class="col-comprobante" data-label="Comprobante"><div class="font-bold">${escHtml(r.comprobante)}</div><div class="text-dim">OC: ${escHtml(r.oc)}</div></td>
           <td class="col-fecha" data-label="Fecha Entrega"><div class="font-bold">${formatDate(r.fecha_entrega)}</div></td>
           <td class="col-alerta" data-label="Alerta">${alertPill}</td>
-          <td class="col-descripcion" data-label="Descripción"><div>${repBadge}<span class="font-bold" style="color:#f1f5f9;">${escHtml(r.descripcion)}</span></div>${parteBadge}${window.dmBadge ? window.dmBadge(r) : ''}<div class="mobile-oc-mat">OC: ${escHtml(r.oc)} · Mat: ${escHtml(r.material)}</div><div class="text-dim">Mat: ${escHtml(r.material)} | ${r.kxu} Kg/u</div>${r.notas ? `<div class="text-dim" style="color:#fbbf24;">💬 ${escHtml(r.notas)}</div>` : ''}${dividirBtn}</td>
+          <td class="col-descripcion" data-label="Descripción"><div>${repBadge}<span class="font-bold" style="color:#f1f5f9;">${escHtml(r.descripcion)}</span></div>${parteBadge}${window.dmBadge ? window.dmBadge(r) : ''}<div class="mobile-oc-mat">OC: ${escHtml(r.oc)} · Mat: ${escHtml(r.material)}</div><div class="text-dim">Mat: ${escHtml(r.material)} | ${r.kxu} Kg/u</div>${window.pedPrecio ? window.pedPrecio(r) : ''}${r.notas ? `<div class="text-dim" style="color:#fbbf24;">💬 ${escHtml(r.notas)}</div>` : ''}${dividirBtn}</td>
           <td class="col-pend num" data-label="Pend." style="font-weight:600;" title="Pendiente de SGA (${r.pend.toLocaleString()}) ya descontado lo que esté Preparado para Despacho">${remainingPend(r).toLocaleString()}</td>
           <td class="col-kilos num" data-label="Kilos" style="font-weight:600; color: var(--accent);">${r.kilos.toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1})} Kg</td>
           <td class="col-estado" data-label="Estado / Área">${statusPill}${buildAvanceManualHtml(r)}</td>
@@ -7603,7 +7604,13 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       : `🟡 <b>${nom}</b><br>La estantería kanban quedó en <b>${despues}</b>, cerca del límite (${k}). Conviene ir reponiendo.`, nd === 'rojo' ? 'rojo' : '', 10000);
   }
   window.cirAvisoKanban = async (cod, descontado) => { try { await load(); const d = stock(cod, 'kanban'); avisoNivel(cod, d + descontado, d); } catch (e) { /* sin aviso */ } };
-  const alertas = u => C.k.filter(r => r.ubicacion === u && ['amarillo', 'rojo'].includes(nivel(u, r.codigo))).map(r => r.codigo);
+  // nivel para reponer: el físico y, en Sector Z (piezas que no son aros), también el virtual cuando hay pedidos de clientes por cubrir
+  const NIVSEV = { verde: 0, amarillo: 1, rojo: 2 };
+  function nivelEf(u, c) {
+    const n = nivel(u, c); if (n == null || u !== 'sector_z' || esAro(c) || !pedZ(c).vent) return n;
+    const nv = nivelV(kOf(u, c), sv(u, c)); return NIVSEV[nv] > NIVSEV[n] ? nv : n;
+  }
+  const alertas = u => C.k.filter(r => r.ubicacion === u && ['amarillo', 'rojo'].includes(nivelEf(u, r.codigo))).map(r => r.codigo);
   const esAro = c => C.recetas.some(r => r.salida === c || r.macho === c || r.hembra === c);
   const enMoldeo = c => C.moldeos.filter(o => o.codigo === c).reduce((a, o) => a + o.cantidad, 0);
   const planSinEntregar = c => C.planes.reduce((a, p) => { const r = rec(p.receta); return (r && (c === r.macho || c === r.hembra)) ? a + Math.max(0, pendPlan(p) - holdOf(p, c)) : a; }, 0);
@@ -7621,17 +7628,34 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   const pedidosFut = c => pedidosPend(c) - pedidosVent(c);
   const planSinEntregarV = c => C.planes.reduce((a, p) => { const r = rec(p.receta); return (r && (c === r.macho || c === r.hembra) && enVentana(p.fecha)) ? a + Math.max(0, pendPlan(p) - holdOf(p, c)) : a; }, 0);
   const planFut = c => planSinEntregar(c) - planSinEntregarV(c);
+  // Sector Z, piezas que no son aros: el pedido pendiente de los clientes también descuenta del stock virtual (mismo plazo que la estantería kanban).
+  // De cada pedido (artículo + OC) se resta lo que el parte de fusión ya tiene moldeado/fundido para ese mismo pedido, para no pedirlo dos veces.
+  const nocN = s => String(s || '').replace(/^0+/, '').toUpperCase();
+  function pedZ(c) {
+    const z = { vent: 0, fut: 0, cub: 0 };
+    if (esAro(c)) return z;
+    const g = new Map();
+    pedidosAbiertos(c).forEach(r => { const k = nocN(r.oc); if (!g.has(k)) g.set(k, []); g.get(k).push(r); });
+    g.forEach(rows => {
+      let cub = Math.max(0, window.pfCubierto ? Number(window.pfCubierto(rows[0])) || 0 : 0);
+      rows.forEach(r => {
+        const pend = remainingPend(r), t = Math.min(pend, cub); cub -= t; z.cub += t;
+        if (enVentana(r.fecha_entrega)) z.vent += pend - t; else z.fut += pend - t;
+      });
+    });
+    return z;
+  }
   // stock virtual: Z = estantería + Terminación + moldeo/fusión − planificado sin entregar; K = estantería + planificado − pedidos
   // parte de fusión: lo pendiente de fusión cuenta en el stock virtual hasta que llega a la estantería (kanban: también lo que está en Terminación)
   const pfV = c => (window.pfVirtual ? window.pfVirtual(c) : { pend: 0, destKan: false });
   const pfK = c => { const v = pfV(c); return v.destKan ? { pend: v.pend, term: stock(c, 'terminacion') } : { pend: 0, term: 0 }; };
   const pfZ = c => { const v = pfV(c); return v.destKan ? 0 : v.pend; };
-  function sv(u, c) { return u === 'sector_z' ? stock(c, 'sector_z') + stock(c, 'terminacion') + enMoldeo(c) + pfZ(c) - planSinEntregarV(c) : stock(c, 'kanban') + planPend(c) + pfK(c).pend + pfK(c).term - pedidosVent(c); }
-  function svTxt(u, c) { return u === 'sector_z' ? `${stock(c, 'sector_z')} estantería + ${stock(c, 'terminacion')} terminación + ${enMoldeo(c) + pfZ(c)} moldeo/fusión − ${planSinEntregarV(c)} planificado hasta el ${fIso(horizonte()).split('-').reverse().join('/')}${planFut(c) ? ' (' + planFut(c) + ' más adelante, no descuenta)' : ''}` : `${stock(c, 'kanban')} estantería + ${planPend(c)} planificado + ${pfK(c).term} terminación + ${pfK(c).pend} pend. de fusión − ${pedidosVent(c)} en pedidos hasta el ${fIso(horizonte()).split('-').reverse().join('/')}${pedidosFut(c) ? ' (' + pedidosFut(c) + ' más adelante, no descuenta)' : ''}`; }
+  function sv(u, c) { return u === 'sector_z' ? stock(c, 'sector_z') + stock(c, 'terminacion') + enMoldeo(c) + pfZ(c) - planSinEntregarV(c) - pedZ(c).vent : stock(c, 'kanban') + planPend(c) + pfK(c).pend + pfK(c).term - pedidosVent(c); }
+  function svTxt(u, c) { return u === 'sector_z' ? `${stock(c, 'sector_z')} estantería + ${stock(c, 'terminacion')} terminación + ${enMoldeo(c) + pfZ(c)} moldeo/fusión − ${planSinEntregarV(c)} planificado hasta el ${fIso(horizonte()).split('-').reverse().join('/')}${planFut(c) ? ' (' + planFut(c) + ' más adelante, no descuenta)' : ''}${pedZ(c).vent ? ' − ' + pedZ(c).vent + ' en pedidos de clientes' : ''}` : `${stock(c, 'kanban')} estantería + ${planPend(c)} planificado + ${pfK(c).term} terminación + ${pfK(c).pend} pend. de fusión − ${pedidosVent(c)} en pedidos hasta el ${fIso(horizonte()).split('-').reverse().join('/')}${pedidosFut(c) ? ' (' + pedidosFut(c) + ' más adelante, no descuenta)' : ''}`; }
   // stock virtual en filas (estantería / + planificados / − en pedido)
   function svRows(u, c) {
     const L = u === 'sector_z'
-      ? [['', stock(c, 'sector_z'), 'en estantería'], ['+', stock(c, 'terminacion'), 'en terminación'], ['+', enMoldeo(c) + pfZ(c), 'en moldeo/fusión'], ['−', planSinEntregarV(c), 'planificado hasta ' + ventana() + ' días']].concat(planFut(c) ? [['·', planFut(c), 'planificado más adelante (no descuenta)']] : [])
+      ? [['', stock(c, 'sector_z'), 'en estantería'], ['+', stock(c, 'terminacion'), 'en terminación'], ['+', enMoldeo(c) + pfZ(c), 'en moldeo/fusión'], ['−', planSinEntregarV(c), 'planificado hasta ' + ventana() + ' días']].concat(planFut(c) ? [['·', planFut(c), 'planificado más adelante (no descuenta)']] : [], (z => (z.vent ? [['−', z.vent, 'en pedidos de clientes hasta ' + ventana() + ' días']] : []).concat(z.fut ? [['·', z.fut, 'en pedidos más adelante (no descuenta)']] : [], z.cub ? [['·', z.cub, 'ya moldeadas para esos pedidos (no se piden de nuevo)']] : []))(pedZ(c)))
       : [['', stock(c, 'kanban'), 'en estantería'], ['+', planPend(c), 'planificados']].concat(pfK(c).term ? [['+', pfK(c).term, 'en terminación']] : [], pfK(c).pend ? [['+', pfK(c).pend, 'moldeadas en el parte (sin fundir)']] : [], [['−', pedidosVent(c), 'en pedidos hasta ' + ventana() + ' días']], pedidosFut(c) ? [['·', pedidosFut(c), 'en pedidos más adelante (no descuenta)']] : []);
     return '<div class="svr">' + L.map(([o, n, t]) => `<div><i>${o}</i><b>${n}</b> ${t}</div>`).join('') + '</div>';
   }
@@ -8159,7 +8183,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   const btn = (txt, js, cls, dis) => `<button class="${cls || ''}" ${dis ? 'disabled' : ''} onclick="${js}">${txt}</button>`;
   // Lo que hay que reponer (rojo / amarillo): tabla compacta, lo más urgente arriba. La cuenta del stock virtual se abre al tocar la fila.
   function alertPanel(u, quien, conPlan, titulo) {
-    const Lall = alertas(u).map(c => { const k = kOf(u, c), v = sv(u, c); return { c, k, v, h: stock(c, u), n: nivel(u, c), L: lote(u, c) }; })
+    const Lall = alertas(u).map(c => { const k = kOf(u, c), v = sv(u, c); return { c, k, v, h: stock(c, u), n: nivelEf(u, c), L: lote(u, c) }; })
       .sort((a, b) => (a.n === 'rojo' ? 0 : 1) - (b.n === 'rojo' ? 0 : 1) || (a.v / (a.k || 1)) - (b.v / (b.k || 1)));
     if (!Lall.length) return '';
     C.aroFiltro = C.aroFiltro || {};
@@ -8301,7 +8325,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   }
   function vZ() {
     return resumenShelf('sector_z', '🗄️ Qué hay en Sector Z') + alertasDet('sector_z', alertPanel('sector_z', 'Terminación tiene que reponer esta estantería.', false)) +
-      `<div class="panel">${shelfHead('sector_z', '🗄️ Sector Z — kanban de piezas que llevan mecanizado')}<div class="sub">Plazo de reposición: <b>${C.cfg.plazo_sector_z || '—'} días</b>. Nivel según k: verde 2k o más, amarillo entre 1k y 2k (avisa reponer), rojo menos de 1k. Stock virtual: estantería + en Terminación + en moldeo/fusión − aros planificados sin entregar.</div>
+      `<div class="panel">${shelfHead('sector_z', '🗄️ Sector Z — kanban de piezas que llevan mecanizado')}<div class="sub">Plazo de reposición: <b>${C.cfg.plazo_sector_z || '—'} días</b>. Nivel según k: verde 2k o más, amarillo entre 1k y 2k (avisa reponer), rojo menos de 1k. Stock virtual: estantería + en Terminación + en moldeo/fusión − aros planificados sin entregar − pedidos de clientes pendientes (piezas que no son aros).</div>
         ${shelf('sector_z', c => puedeOperar() ? btn('→ Mecanizado (suelto)', `cir_zaM('${esc(c)}')`, '', !stock(c, 'sector_z')) : '')}</div>`;
   }
   function vK() {
@@ -8312,7 +8336,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   // ---------- Moldeo / Fusión (pantalla aparte) ----------
   function vMoldCurso() {
     const hoy = TODAY(), n = C.moldeos.length, u = C.moldeos.reduce((a, o) => a + o.cantidad, 0);
-    const sug = alertas('sector_z').filter(c => lote('sector_z', c) > 0).map(c => ({ c, L: lote('sector_z', c), n: nivel('sector_z', c) })).sort((a, b) => (a.n === 'rojo' ? 0 : 1) - (b.n === 'rojo' ? 0 : 1));
+    const sug = alertas('sector_z').filter(c => lote('sector_z', c) > 0).map(c => ({ c, L: lote('sector_z', c), n: nivelEf('sector_z', c) })).sort((a, b) => (a.n === 'rojo' ? 0 : 1) - (b.n === 'rojo' ? 0 : 1));
     const dias = o => Math.max(0, Math.round((parse(hoy) - parse(o.fecha)) / 86400000));
     const plazo = C.cfg.plazo_sector_z || 21;
     const rows = C.moldeos.slice().sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id).map(o => { const d = dias(o);
@@ -8690,7 +8714,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const tchip = (k, t) => `<button class="tab ${C.kanTipo === k ? 'on' : ''}" onclick="cirKanTipo('${k}')">${t}</button>`;
     const fchip = (k, t) => `<button class="tab ${C.kanFilter === k ? 'on' : ''}" onclick="cirKanFilter('${k}')">${t}</button>`;
     const nivCell = n => `<span class="${n === 'verde' ? 'ok' : n === 'rojo' ? 'rep' : 'soon'}">${NIV[n]}</span>`;
-    const rows = lista.map(x => { const alerta = x.nf === 'amarillo' || x.nf === 'rojo';
+    const rows = lista.map(x => { const alerta = x.nf === 'amarillo' || x.nf === 'rojo' || (u === 'sector_z' && !esAro(x.c) && pedZ(x.c).vent > 0 && x.nv !== 'verde');
       return `<tr><td>${nameCell(x.c)}${!kgDe(x.c) && puedePlanificar() ? '<div>' + btn('Cargar Kg/u', `cir_kg('${esc(x.c)}')`) + '</div>' : ''}</td><td class="num"><b>${x.f}</b></td><td class="num"><b>${x.v}</b>${svRows(u, x.c)}</td>
         <td style="min-width:110px">${kanBar(x.k, x.f, x.v)}</td>
         <td class="num">${x.s ? `<b>${fmtN(x.s.cm, 0)}</b><div class="code">30 d: ${fmtN(x.s.u30, 0)} · prom. ${fmtN(x.s.prom, 0)}${x.s.esp ? ' · esporádica' : ''}</div>` : '—'}</td>
@@ -8700,7 +8724,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     return `${kt.length > 1 ? `<div class="tabs">${kt.includes('sector_z') ? tabBtn('sector_z', '🗄️ Kanban de Terminación') : ''}${kt.includes('kanban') ? tabBtn('kanban', '🏬 Kanban de Mecanizado') : ''}</div>` : ''}
       <div class="panel"><div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;"><h2>${nom}</h2>
         <div class="row-actions">${puedePlanificar() ? btn('+ Agregar pieza al kanban', `cir_kNuevo('${u}')`, 'pri') + btn('Plazo: ' + (C.cfg[plazoKey] || '—') + ' días', `cir_plazo('${u}')`) : `<span class="code">Plazo de reposición: ${C.cfg[plazoKey] || '—'} días</span>`}</div></div>
-        <div class="sub">${u === 'sector_z' ? 'Piezas procesadas que llevan mecanizado. Stock físico = lo que hay en la estantería. Stock virtual = estantería + en Terminación + en moldeo/fusión − aros planificados sin entregar.' : 'Producto terminado después de Mecanizado. Stock físico = lo que hay en la estantería. Stock virtual = estantería + planificado en Mecanizado − aros en notas de pedido.'}
+        <div class="sub">${u === 'sector_z' ? 'Piezas procesadas que llevan mecanizado. Stock físico = lo que hay en la estantería. Stock virtual = estantería + en Terminación + en moldeo/fusión − aros planificados sin entregar − pedidos de clientes pendientes (piezas que no son aros, hasta ' + ventana() + ' días y sin lo ya moldeado para ellos).' : 'Producto terminado después de Mecanizado. Stock físico = lo que hay en la estantería. Stock virtual = estantería + planificado en Mecanizado − aros en notas de pedido.'}
           Nivel según k: verde 2k o más · amarillo entre k y 2k (avisa reponer) · rojo menos de k.</div>
         <div class="dia-tiles" style="margin:10px 0;"><div class="tile"><div class="n">${all.length}</div><div class="l">piezas con kanban</div></div><div class="tile ${cnt('rojo') ? 'rojo' : ''}"><div class="n">${cnt('rojo')}</div><div class="l">🔴 rojo</div></div><div class="tile ${cnt('amarillo') ? 'hoy' : ''}"><div class="n">${cnt('amarillo')}</div><div class="l">🟡 amarillo</div></div><div class="tile"><div class="n">${cnt('verde')}</div><div class="l">🟢 verde</div></div></div>
         ${kvPanel(u, nRev)}
@@ -10338,6 +10362,11 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const dk = ls.length ? destDe(ls[0]) === 'kanban' : !!(P.R[c] && P.R[c].destino === 'kanban');
     return { pend: ls.reduce((a, l) => a + Math.max(0, pend(l)), 0), destKan: dk };
   };
+  // piezas que el parte ya tiene moldeadas/fundidas para el pedido de ese artículo+OC (destino pedido): no hay que volver a moldearlas
+  window.pfCubierto = r => {
+    if (!P.loaded || P.error || !P.idx || !P.L.length) return 0;
+    try { return vinc(r).reduce((a, l) => a + Math.max(0, Number(l.cant)), 0); } catch (e) { return 0; }
+  };
   // indicadores: para no contar dos veces lo que SGA y el parte anotan, de cada artículo+OC se usa la fuente que más fundió
   window.pfEventos = raw => {
     if (!P.L.length || typeof baseRow !== 'function') return raw;
@@ -10827,6 +10856,51 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
   window.pfStateForTest = () => P;
 })();
 
+</script>
+
+<script>
+/* ---- Precio por Kg / unidad en Pedidos (v170): Importe Final de SGA (sin IVA) por ítem, solo para quien ve ventas / hoja de pesada.
+        Lee items_precios (RLS: ventas_puede_ver_precios). Muestra el precio y el valor de lo que falta entregar. */
+(function () {
+  const PP = new Map();
+  const puede = () => { try { return puedeVer('ventas') || puedeVer('armar_hoja'); } catch (e) { return false; } };
+  const sym = m => (String(m || '').toUpperCase() === 'ARS' ? '$' : 'USD');
+  const fp = n => Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let cargando = false;
+  async function cargar() {
+    if (cargando || !puede()) return;
+    const ids = (typeof BASE !== 'undefined' ? BASE : []).map(r => r.id).filter(id => !PP.has(String(id)));
+    if (!ids.length) return;
+    cargando = true;
+    let nuevos = 0;
+    try {
+      for (let i = 0; i < ids.length; i += 100) {
+        const chunk = ids.slice(i, i + 100);
+        const r = await supabaseClient.from('items_precios').select('item_id,importe_final,moneda,vta').in('item_id', chunk);
+        if (r.error) { console.warn('Precios en Pedidos:', r.error.message); break; }
+        const got = new Set();
+        (r.data || []).forEach(x => { PP.set(String(x.item_id), x); got.add(String(x.item_id)); nuevos++; });
+        chunk.forEach(id => { if (!got.has(String(id))) PP.set(String(id), null); });
+      }
+    } finally { cargando = false; }
+    if (nuevos && typeof applyFilters === 'function') applyFilters();
+  }
+  window.pedPreciosPrecargar = cargar;
+  window.pedPrecio = function (r) {
+    if (!puede()) return '';
+    const x = PP.get(String(r.id));
+    if (!x) return '';
+    const precio = Number(x.importe_final);
+    if (!(precio > 0)) return '';
+    const porKg = String(x.vta || '').toUpperCase() === 'KG';
+    const pend = typeof remainingPend === 'function' ? remainingPend(r) : (r.pend || 0);
+    const kxu = Number(r.kxu) || 0;
+    const valor = porKg ? (kxu > 0 ? precio * kxu * pend : null) : precio * pend;
+    const m = sym(x.moneda);
+    return '<div class="text-dim" style="color:#a7f3d0;" title="Importe Final de SGA, sin IVA">💲 <b>' + m + ' ' + fp(precio) + '</b> por ' + (porKg ? 'Kg' : 'unidad')
+      + (valor != null && pend > 0 ? ' · pendiente <b>' + m + ' ' + fp(valor) + '</b>' : '') + '</div>';
+  };
+})();
 </script>
 
 <script>
