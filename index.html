@@ -725,7 +725,8 @@
       <span>Mostrando <b id="count-filtered">0</b> de <b id="count-total">0</b> ítems</span>
       <span> | Kg Reales: <b id="kg-filtered">0,00</b> Kg | Piezas: <b id="cant-filtered">0</b> u.</span>
     </div>
-    <div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <button class="view-toggle-btn" id="btn-imprimir-ped" onclick="pedImprimir()" title="Imprime (o guarda como PDF) el listado que está viendo, con los filtros aplicados">🖨️ Imprimir listado (PDF)</button>
       <button class="view-toggle-btn" id="btn-toggle-split" onclick="toggleSplitMode()">
         <span id="split-icon">◫</span> <span id="split-text">Modo: 2 Ventanas</span>
       </button>
@@ -6570,6 +6571,7 @@ function showToast(message, kind) {
         return 0;
       });
 
+      window.PED_VISIBLES = rows;   // v173: lo que se ve en pantalla, para el listado imprimible
       const tbody = document.getElementById('table-body');
       tbody.innerHTML = '';
       let totalKg = 0, totalCant = 0;
@@ -10903,6 +10905,67 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
 })();
 </script>
 
+<script>
+/* ---- Listado imprimible de Pedidos (v173) ----
+   Toma lo que está en pantalla (ya filtrado) y arma una hoja A4: por cliente, con N° de pedido,
+   pieza, cantidad pendiente y área en la que está. Se imprime o se guarda como PDF desde el diálogo del navegador. */
+(function () {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = n => Number(n || 0).toLocaleString('es-AR');
+  const fch = iso => { if (!iso) return '—'; const m = String(iso).slice(0, 10).split('-'); return m.length === 3 ? m[2] + '/' + m[1] + '/' + m[0] : iso; };
+  // Área tal como la ve la persona en la columna "Estado / Área", en texto plano
+  function areaTxt(r) {
+    if (r.estado_general === 'Cancelado') return 'Cancelado';
+    if (r.estado_general === 'Fundido / En Terminación') {
+      const prep = prepPendienteDespacho(r);
+      if (prep > 0) return isPrepared(r) ? 'Preparado p/ despachar' : 'Preparado p/ despachar: ' + num(prep) + ' · el resto en Terminación';
+      return 'En Terminación';
+    }
+    return r.area_actual || r.estado_general || '—';
+  }
+  function filtrosTxt() {
+    const out = [], v = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+    const sel = (id, et) => { const e = document.getElementById(id); if (e && e.value) { const o = e.options[e.selectedIndex]; out.push(et + ': ' + (o ? o.textContent.trim() : e.value)); } };
+    sel('filter-client', 'Cliente');
+    if (v('filter-search').trim()) out.push('Búsqueda: «' + v('filter-search').trim() + '»');
+    sel('filter-area', 'Área'); sel('filter-material', 'Material'); sel('filter-urgency', 'Alerta'); sel('filter-kg', 'Kilos');
+    const sem = document.getElementById('filter-semana'); if (sem && sem.value) out.push('Semana: ' + sem.options[sem.selectedIndex].textContent.trim());
+    if (v('filter-desde') || v('filter-hasta')) out.push('Entrega: ' + (v('filter-desde') ? fch(v('filter-desde')) : '…') + ' a ' + (v('filter-hasta') ? fch(v('filter-hasta')) : '…'));
+    try { if (typeof currentFilter !== 'undefined' && currentFilter && currentFilter !== 'all') { const c = document.getElementById('chip-' + currentFilter); if (c) out.push('Vista: ' + c.textContent.replace(/\s+/g, ' ').trim()); } } catch (e) { /* sin vista */ }
+    try { if (!v('filter-client') && clientesOcultos && clientesOcultos.size) out.push(clientesOcultos.size + ' cliente' + (clientesOcultos.size === 1 ? '' : 's') + ' oculto' + (clientesOcultos.size === 1 ? '' : 's')); } catch (e) { /* sin ocultos */ }
+    return out;
+  }
+  window.pedListadoHtml = function (rows) {
+    const ahora = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+    const act = rows.filter(r => r.estado_general !== 'Cancelado' || (document.getElementById('filter-area') || {}).value === 'Cancelado' || (typeof currentFilter !== 'undefined' && currentFilter === 'cancelados'));
+    const porCli = new Map();
+    act.forEach(r => { const k = r.cliente || '(sin cliente)'; if (!porCli.has(k)) porCli.set(k, []); porCli.get(k).push(r); });
+    const cmp = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' });
+    const clientes = [...porCli.keys()].sort(cmp);
+    let totalGen = 0, itemsGen = 0;
+    const bloques = clientes.map(c => {
+      const L = porCli.get(c).slice().sort((a, b) => cmp(a.comprobante, b.comprobante) || cmp(a.descripcion, b.descripcion));
+      const tot = L.reduce((t, r) => t + (Number(r.pend) || 0), 0); totalGen += tot; itemsGen += L.length;
+      let prev = '';
+      const filas = L.map(r => {
+        const nuevo = r.comprobante !== prev; prev = r.comprobante;
+        return `<tr class="${nuevo ? 'np' : ''}"><td class="pd">${nuevo ? '<b>' + esc(r.comprobante) + '</b>' + (r.oc ? '<div class="oc">OC ' + esc(r.oc) + '</div>' : '') : ''}</td><td class="en">${nuevo ? fch(r.fecha_entrega) : ''}</td><td class="pz"><b>${esc(r.descripcion)}</b><div class="cd">${esc(r.codigo)}${r.material ? ' · ' + esc(r.material) : ''}</div></td><td class="n">${num(r.pend)}</td><td class="ar">${esc(areaTxt(r))}</td></tr>`;
+      }).join('');
+      return `<section class="cli"><div class="ch"><span>${esc(c)}</span><span>${L.length} ítem${L.length === 1 ? '' : 's'} · ${num(tot)} u.</span></div><table><thead><tr><th class="pd">N° pedido</th><th class="en">Entrega</th><th class="pz">Pieza</th><th class="n">Cantidad</th><th class="ar">Área en la que está</th></tr></thead><tbody>${filas}</tbody></table></section>`;
+    }).join('');
+    const fl = filtrosTxt();
+    const css = '@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;font-size:10.5px;color:#000;margin:0}h1{font-size:18px;margin:0 0 2px}.s{color:#444;margin-bottom:3px}.fl{margin:0 0 10px;padding:4px 7px;background:#f1f1f1;border:1px solid #ccc;font-size:10px}.cli{margin:0 0 12px}.ch{display:flex;justify-content:space-between;gap:10px;font-size:13px;font-weight:bold;background:#d9d9d9;border:1px solid #000;padding:4px 7px;page-break-after:avoid}table{width:100%;border-collapse:collapse}th{background:#eee;border:1px solid #000;padding:3px 5px;text-align:left;font-size:10px}td{border:1px solid #999;padding:3px 5px;vertical-align:top}tr{page-break-inside:avoid}tr.np td{border-top:1.5px solid #000}.pd{width:17%}.en{width:9%;white-space:nowrap}.n{width:9%;text-align:right;font-weight:bold}.ar{width:25%}td.n{font-size:11.5px}.oc,.cd{font-size:9px;color:#555}.tot{margin-top:6px;text-align:right;font-weight:bold;font-size:12px;border-top:2px solid #000;padding-top:4px}.vacio{padding:30px;text-align:center;color:#555}';
+    return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Listado de pedidos</title><style>${css}</style></head><body><h1>Listado de pedidos</h1><div class="s">Impreso el ${esc(ahora)} · ${clientes.length} cliente${clientes.length === 1 ? '' : 's'} · ${itemsGen} ítem${itemsGen === 1 ? '' : 's'}</div>${fl.length ? '<div class="fl"><b>Filtros:</b> ' + fl.map(esc).join(' · ') + '</div>' : ''}${bloques || '<div class="vacio">No hay pedidos con estos filtros.</div>'}${bloques ? '<div class="tot">Total pendiente: ' + num(totalGen) + ' u.</div>' : ''}</body></html>`;
+  };
+  window.pedImprimir = function () {
+    const rows = window.PED_VISIBLES || [];
+    if (!rows.length) { alert('No hay pedidos en la pantalla para imprimir. Ajustá los filtros y probá de nuevo.'); return; }
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;'; document.body.appendChild(f);
+    const d = f.contentWindow.document; d.open(); d.write(window.pedListadoHtml(rows)); d.close();
+    setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { alert('No se pudo abrir la impresión: ' + e.message); } setTimeout(() => f.remove(), 60000); }, 400);
+  };
+})();
+</script>
 <script>
 /* ---- Depósito de modelos (v164): modelos de fundición y cajas de noyo que los clientes dejan en planta (SQL 067).
         Lee: modelos_estado_v, modelos_movimientos, modelos_articulos y articulos_moldeo (catálogo de artículos para vincular).
