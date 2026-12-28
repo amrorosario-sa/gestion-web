@@ -490,6 +490,146 @@
     .adm-user-head input[type=text] { width: 100% !important; }
     .login-box { width: 100%; }
   }
+
+/* ====== Tema Cristal (v174): solo estilos. Se activa con la clase body.cristal (botón 🎨 Tema en el encabezado) ====== */
+body.cristal {
+  --g-ink: #0f2a3a; --g-muted: #46606e; --g-card: rgba(255,255,255,.55); --g-border: rgba(255,255,255,.72);
+  --g-sky: #5BB8D6; --g-sky-d: #1b86a8; --g-black: #0d1820;
+  --accent: #1b86a8; --success: #047857; --warning: #b45309; --danger: #dc2626; --purple: #7c3aed;
+  background: radial-gradient(900px 500px at 85% -10%, rgba(255,255,255,.22), transparent 60%), radial-gradient(700px 480px at -10% 100%, rgba(91,184,214,.28), transparent 60%), linear-gradient(135deg, #1F4E66 0%, #3E7C91 48%, #7FB8C2 100%);
+  background-attachment: fixed; color: var(--g-ink);
+}
+/* Zonas claras: lo que está sobre el degradado pasa a vidrio blanco (las variables se redefinen solo acá) */
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) { --card-bg: var(--g-card); --card-border: var(--g-border); --text-main: var(--g-ink); --text-muted: var(--g-muted); }
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) { color: var(--g-ink); }
+
+/* Encabezado y pestañas (van sobre el degradado) */
+body.cristal .header h1 { color: #fff; text-shadow: 0 1px 12px rgba(10,40,55,.35); }
+body.cristal .header .subtitle, body.cristal .user-pill { color: rgba(255,255,255,.88); }
+body.cristal .hdr-btn, body.cristal .logout-link { background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: 999px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: transform .2s ease, background .2s ease; }
+body.cristal .hdr-btn:hover, body.cristal .logout-link:hover { background: rgba(255,255,255,.3); transform: translateY(-1px); color: #fff; border-color: #fff; }
+body.cristal .hdr-btn.install { background: var(--g-black); color: #fff; border-color: var(--g-black); }
+body.cristal .main-nav { border-bottom: none; gap: 6px; padding: 5px; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.4); border-radius: 999px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); width: fit-content; max-width: 100%; scrollbar-width: none; }
+body.cristal .main-nav::-webkit-scrollbar { display: none; }
+body.cristal .nav-tab { color: rgba(255,255,255,.88); border: none; border-radius: 999px; padding: 8px 16px; transition: background .2s ease, color .2s ease; }
+body.cristal .nav-tab:hover { color: #fff; background: rgba(255,255,255,.18); }
+body.cristal .nav-tab.active { color: #fff; background: var(--g-black); box-shadow: 0 4px 14px rgba(8,30,42,.35); }
+
+/* Menú lateral: oscuro translúcido */
+body.cristal .side-menu { background: rgba(9,32,46,.58); backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%); border-right: 1px solid rgba(255,255,255,.16); }
+body.cristal .side-menu .sm-head { color: #fff; }
+body.cristal .side-menu .sm-head img { border-radius: 10px; }
+body.cristal .side-menu .sm-pin { border-radius: 999px; border-color: rgba(255,255,255,.35); color: rgba(255,255,255,.85); }
+body.cristal .side-menu .sm-pin.on { background: rgba(91,184,214,.25); border-color: var(--g-sky); color: #fff; }
+body.cristal .side-menu .sm-gt { border-radius: 12px; color: rgba(255,255,255,.92); transition: background .2s ease, transform .2s ease; }
+body.cristal .side-menu .sm-gt:hover { background: rgba(255,255,255,.12); transform: translateX(2px); }
+body.cristal .side-menu .sm-grp.open > .sm-gt { background: rgba(255,255,255,.08); }
+body.cristal .side-menu .sm-it { border-radius: 10px; color: rgba(255,255,255,.8); transition: background .2s ease, transform .2s ease; }
+body.cristal .side-menu .sm-it:hover { background: rgba(255,255,255,.12); transform: translateX(3px); color: #fff; }
+body.cristal .side-menu .sm-it.on { background: rgba(91,184,214,.28); border-left-color: var(--g-sky); color: #fff; }
+body.cristal .side-menu .sm-gt .car, body.cristal .side-menu .sm-grp.open > .sm-gt .car { color: var(--g-sky); }
+body.cristal .side-burger, body.cristal .side-fab { background: var(--g-black); border-color: rgba(255,255,255,.3); border-radius: 999px; }
+.side-menu .ic svg, .side-menu .sm-gt > span:first-child svg { width: 18px; height: 18px; vertical-align: -3px; stroke-width: 1.8; }
+
+/* Tarjetas de vidrio */
+body.cristal .kpi-card, body.cristal .filters-section, body.cristal .table-container, body.cristal .window-panel, body.cristal .stock-section .panel {
+  background: var(--g-card); border-width: 1px; border-style: solid; border-color: var(--g-border); border-radius: 18px;
+  backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 8px 30px rgba(10,40,55,.16), inset 0 1px 0 rgba(255,255,255,.55); }
+body.cristal .kpi-card { transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s ease, background .25s ease; }
+body.cristal .kpi-card:hover { transform: translateY(-4px); background: rgba(255,255,255,.68); box-shadow: 0 16px 38px rgba(10,40,55,.24), inset 0 1px 0 rgba(255,255,255,.7); border-color: #fff; }
+body.cristal .kpi-card .value { font-size: 1.65rem; font-weight: 800; letter-spacing: -.02em; }
+body.cristal .kpi-card.active { box-shadow: 0 0 0 2px var(--g-sky), 0 14px 34px rgba(27,134,168,.3); }
+body.cristal .kpi-card.ready { border-left: 3px solid var(--success); } body.cristal .kpi-card.urgent { border-left: 3px solid var(--danger); }
+body.cristal .kpi-card.process, body.cristal .kpi-card.mecan { border-left: 3px solid #d97706; } body.cristal .kpi-card.rep { border-left: 3px solid var(--purple); }
+body.cristal .kpi-card.moldeo { border-left: 3px solid var(--g-sky); } body.cristal .kpi-card.cancel { border-left: 3px solid #64748b; }
+body.cristal .kpi-card.prep { border-left: 3px solid #0f9d8f; } body.cristal .kpi-card.stock { border-left: 3px solid #6366f1; }
+body.cristal .priority-row:hover { background: rgba(15,42,58,.06); }
+
+/* Filtros, chips y botones */
+body.cristal .filter-group select, body.cristal .filter-group input, body.cristal .stock-section input:not([type=checkbox]):not([type=radio]):not([type=range]), body.cristal .stock-section select, body.cristal .stock-section textarea { background: rgba(255,255,255,.75); border: 1px solid rgba(255,255,255,.95); color: var(--g-ink); border-radius: 12px; }
+body.cristal .filter-group select:focus, body.cristal .filter-group input:focus { border-color: var(--g-sky-d); box-shadow: 0 0 0 3px rgba(91,184,214,.35); }
+body.cristal .quick-chips { border-top-color: rgba(15,42,58,.12); }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) .chip { background: rgba(255,255,255,.6); color: var(--g-ink); border-radius: 999px; transition: background .2s ease, transform .2s ease; }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) .chip:hover { background: rgba(255,255,255,.92); color: var(--g-ink); transform: translateY(-1px); }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) .chip.active { background: var(--g-black); color: #fff; }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) .chip-clear { background: transparent; border: 1px solid rgba(15,42,58,.3); color: var(--g-ink); }
+body.cristal .result-info { color: rgba(255,255,255,.92); } body.cristal .result-info b { color: #fff; }
+body.cristal .view-toggle-btn { background: var(--g-black); color: #fff; border: 1px solid var(--g-black); border-radius: 999px; transition: transform .2s ease, background .2s ease; }
+body.cristal .view-toggle-btn:hover { background: #1b2c38; color: #fff; transform: translateY(-1px); }
+body.cristal .prep-btn { background: var(--g-black); color: #fff; border-radius: 999px; } body.cristal .prep-btn:hover { background: #1b2c38; }
+body.cristal .desp-btn, body.cristal .hoja-term-btn { border-radius: 999px; }
+body.cristal .prep-input { background: rgba(255,255,255,.85); border-color: rgba(15,42,58,.25); color: var(--g-ink); }
+body.cristal .prioridad-select { background: rgba(255,255,255,.75); border-color: rgba(15,42,58,.25); color: var(--g-ink); }
+body.cristal .prioridad-select.prioridad-alta { color: #dc2626; } body.cristal .prioridad-select.prioridad-media { color: #b45309; }
+
+/* Tablas y etiquetas (solo en las pantallas claras) */
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) th { background: rgba(255,255,255,.5); color: var(--g-muted); border-bottom: 1px solid rgba(15,42,58,.15); }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) th:hover { color: var(--g-sky-d); }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) td { border-bottom: 1px solid rgba(15,42,58,.09); color: var(--g-ink); }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) tr:hover td { background: rgba(255,255,255,.45); }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) .font-bold { color: var(--g-ink); }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) .pill-ready { background: rgba(4,120,87,.14); color: #047857; border-color: rgba(4,120,87,.35); }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) .pill-warning { background: rgba(180,83,9,.13); color: #92400e; border-color: rgba(180,83,9,.32); }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) .pill-danger { background: rgba(220,38,38,.12); color: #b91c1c; border-color: rgba(220,38,38,.3); }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) .pill-info { background: rgba(27,134,168,.14); color: #14708f; border-color: rgba(27,134,168,.32); }
+body.cristal :is(.kpi-grid,.filters-section,.result-info,.split-layout,.stock-section,#prep-huerf-box,.tj-bar) .pill-despachado { background: rgba(124,58,237,.13); color: #6d28d9; border-color: rgba(124,58,237,.32); }
+body.cristal .model-card { background: rgba(255,255,255,.55); border-color: rgba(255,255,255,.8); } body.cristal .model-card:hover { background: rgba(255,255,255,.85); }
+body.cristal .model-name, body.cristal .window-title { color: var(--g-ink); }
+body.cristal .mat-subbtn { background: rgba(255,255,255,.55); border-color: rgba(255,255,255,.8); color: var(--g-muted); border-radius: 10px; }
+body.cristal .access-banner { background: rgba(255,237,213,.85); color: #7c2d12; border-color: #ea580c; border-radius: 14px; } body.cristal .access-banner b { color: #431407; }
+
+/* Indicadores: recuadros y gráficos */
+body.cristal .stock-section :is([style*="background:#0f172a"],[style*="background: #0f172a"],[style*="background:#0b1220"],[style*="background: #0b1220"]) { background: rgba(255,255,255,.55) !important; border-color: rgba(255,255,255,.75) !important; border-radius: 16px !important; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 6px 22px rgba(10,40,55,.12), inset 0 1px 0 rgba(255,255,255,.5); }
+body.cristal .stock-section svg [stroke="#1e293b"] { stroke: rgba(15,42,58,.13); }
+body.cristal .stock-section svg :is([fill="#e2e8f0"],text[fill="#fff"]) { fill: #0f2a3a; }
+body.cristal .stock-section svg :is([fill="#cbd5e1"],[fill="#94a3b8"]) { fill: #46606e; }
+body.cristal .stock-section svg [fill="#64748b"] { fill: #5a7482; }
+body.cristal .stock-section svg [fill="#38bdf8"] { fill: #5BB8D6; }
+body.cristal .stock-section svg [fill="#c084fc"] { fill: #8b7cf0; }
+body.cristal .stock-section svg [fill="#34d399"] { fill: #2fbf96; }
+body.cristal .stock-section svg [fill="#fbbf24"] { fill: #f2b43a; }
+body.cristal .stock-section svg [fill="#2dd4bf"] { fill: #28bfb0; }
+body.cristal .stock-section svg [stroke="#7dd3fc"] { stroke: #5BB8D6; }
+body.cristal .stock-section svg rect[fill] { transition: filter .2s ease; }
+body.cristal .stock-section svg rect[fill]:hover { filter: brightness(1.08) saturate(1.1); }
+
+/* Ventanas emergentes: siguen oscuras (legibles), con fondo esmerilado */
+body.cristal :is(.stock-overlay,.hoja-overlay,.modal-overlay) { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+body.cristal .stock-dialog { background: rgba(12,38,54,.9); border-color: rgba(255,255,255,.2); border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+
+/* Módulos a pantalla completa (Kanban, Depósito de modelos, Ventas, Insumos, Fusión…): vidrio oscuro sobre el degradado */
+body.cristal :is(#cir-root,#ven-root,#pf-root,#dm-root,#fm-root,#mg-root,#ins-root) { background: linear-gradient(135deg,#17415a 0%,#2d6a80 55%,#5b9aab 100%); background-attachment: fixed; --card: rgba(9,32,46,.52); --line: rgba(255,255,255,.2); --dim: #bdd0d9; --acc: #5BB8D6; }
+body.cristal :is(#cir-root,#ven-root,#pf-root,#dm-root,#fm-root,#mg-root,#ins-root) :is(.panel,.card) { backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); border-radius: 18px; box-shadow: 0 8px 28px rgba(4,20,30,.28), inset 0 1px 0 rgba(255,255,255,.14); }
+body.cristal :is(#cir-root,#ven-root,#pf-root,#dm-root,#fm-root,#mg-root,#ins-root) button { transition: transform .2s ease, background .2s ease, border-color .2s ease; }
+body.cristal :is(#cir-root,#ven-root,#pf-root,#dm-root,#fm-root,#mg-root,#ins-root) button:not(:disabled):hover { transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { body.cristal * { transition: none !important; animation: none !important; } }
+
+/* colores escritos en línea: versiones más oscuras para fondo claro */
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#38bdf8" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #38bdf8" i]{color:#14708f !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#34d399" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #34d399" i]{color:#047857 !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#2dd4bf" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #2dd4bf" i]{color:#0f766e !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#fb923c" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #fb923c" i]{color:#c2410c !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#c084fc" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #c084fc" i]{color:#7c3aed !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#fbbf24" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #fbbf24" i]{color:#b45309 !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#f87171" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #f87171" i]{color:#dc2626 !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#a5b4fc" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #a5b4fc" i]{color:#4f46e5 !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#7dd3fc" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #7dd3fc" i]{color:#0369a1 !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#fde68a" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #fde68a" i]{color:#92400e !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#bae6fd" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #bae6fd" i]{color:#075985 !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#fdba74" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #fdba74" i]{color:#9a3412 !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#e0f2fe" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #e0f2fe" i]{color:#0c4a6e !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#d1fae5" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #d1fae5" i]{color:#065f46 !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#fed7aa" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #fed7aa" i]{color:#7c2d12 !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#c4b5fd" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #c4b5fd" i]{color:#5b21b6 !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#22c55e" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #22c55e" i]{color:#15803d !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#fff" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #fff" i]{color:var(--g-ink) !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#f1f5f9" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #f1f5f9" i]{color:var(--g-ink) !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#e2e8f0" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #e2e8f0" i]{color:var(--g-ink) !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#cbd5e1" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #cbd5e1" i]{color:var(--g-muted) !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#94a3b8" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #94a3b8" i]{color:var(--g-muted) !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color:#e9d5ff" i],body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) :not(button)[style*="color: #e9d5ff" i]{color:var(--g-ink) !important}
+body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-huerf-box,.result-info) [style*="color: rgb(248, 113, 113)"]{color:#dc2626 !important}
 </style>
 </head>
 <body>
@@ -534,6 +674,7 @@
       <span class="badge-live" id="asof-badge">ACTUALIZADO</span>
       <span class="user-pill" id="user-pill" style="margin-left:10px;"></span>
       <button class="logout-link" onclick="changeOwnPassword()">Cambiar contraseña</button>
+      <button class="logout-link" id="tema-sw" onclick="temaToggle()" title="Cambia el aspecto de la app (se recuerda en este navegador)">🎨 Tema: Clásico</button>
       <button class="logout-link" onclick="doLogout()">Cerrar sesión</button>
     </div>
   </div>
@@ -10905,6 +11046,42 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
 })();
 </script>
 
+<script>
+/* ---- Tema Cristal (v174): interruptor + íconos Lucide en el menú. No toca ninguna función de la app. ---- */
+(function () {
+  var KEY = 'amro_tema';
+  var LU = {"🔩": "<path d=\"M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z\" /> <path d=\"M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z\" /> <path d=\"M12 2v2\" /> <path d=\"M12 22v-2\" /> <path d=\"m17 20.66-1-1.73\" /> <path d=\"M11 10.27 7 3.34\" /> <path d=\"m20.66 17-1.73-1\" /> <path d=\"m3.34 7 1.73 1\" /> <path d=\"M14 12h8\" /> <path d=\"M2 12h2\" /> <path d=\"m20.66 7-1.73 1\" /> <path d=\"m3.34 17 1.73-1\" /> <path d=\"m17 3.34-1 1.73\" /> <path d=\"m11 13.73-4 6.93\" />", "🔧": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\" />", "🧱": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M12 9v6\" /> <path d=\"M16 15v6\" /> <path d=\"M16 3v6\" /> <path d=\"M3 15h18\" /> <path d=\"M3 9h18\" /> <path d=\"M8 15v6\" /> <path d=\"M8 3v6\" />", "🗃": "<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\" /> <path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\" /> <path d=\"M10 12h4\" />", "🔥": "<path d=\"M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z\" />", "📦": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\" /> <path d=\"M12 22V12\" /> <path d=\"m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7\" /> <path d=\"m7.5 4.27 9 5.15\" />", "📥": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\" /> <path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\" />", "🧾": "<path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z\" /> <path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\" /> <path d=\"M12 17.5v-11\" />", "💰": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\" /> <path d=\"M12 18V6\" />", "⚙": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />", "📅": "<path d=\"M8 2v4\" /> <path d=\"M16 2v4\" /> <rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\" /> <path d=\"M3 10h18\" /> <path d=\"M8 14h.01\" /> <path d=\"M12 14h.01\" /> <path d=\"M16 14h.01\" /> <path d=\"M8 18h.01\" /> <path d=\"M12 18h.01\" /> <path d=\"M16 18h.01\" />", "🧰": "<path d=\"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16\" /> <rect width=\"20\" height=\"14\" x=\"2\" y=\"6\" rx=\"2\" />", "🏬": "<path d=\"m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7\" /> <path d=\"M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8\" /> <path d=\"M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4\" /> <path d=\"M2 7h20\" /> <path d=\"M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7\" />", "📊": "<path d=\"M3 3v16a2 2 0 0 0 2 2h16\" /> <path d=\"M18 17V9\" /> <path d=\"M13 17V5\" /> <path d=\"M8 17v-3\" />", "📋": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\" /> <path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\" /> <path d=\"M12 11h4\" /> <path d=\"M12 16h4\" /> <path d=\"M8 11h.01\" /> <path d=\"M8 16h.01\" />", "🗺": "<path d=\"M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z\" /> <path d=\"M15 5.764v15\" /> <path d=\"M9 3.236v15\" />", "🗄": "<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" /> <path d=\"M3 5V19A9 3 0 0 0 21 19V5\" /> <path d=\"M3 12A9 3 0 0 0 21 12\" />", "📇": "<path d=\"M16 2v2\" /> <path d=\"M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2\" /> <path d=\"M8 2v2\" /> <circle cx=\"12\" cy=\"11\" r=\"3\" /> <rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\" />", "📑": "<path d=\"M20 7h-3a2 2 0 0 1-2-2V2\" /> <path d=\"M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z\" /> <path d=\"M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8\" />", "🔗": "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\" /> <path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\" />", "✅": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m9 12 2 2 4-4\" />", "⏳": "<path d=\"M5 22h14\" /> <path d=\"M5 2h14\" /> <path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\" /> <path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\" />", "🚦": "<path d=\"M9.3 6.2a4.55 4.55 0 0 0 5.4 0\" /> <path d=\"M7.9 10.7c.9.8 2.4 1.3 4.1 1.3s3.2-.5 4.1-1.3\" /> <path d=\"M13.9 3.5a1.93 1.93 0 0 0-3.8-.1l-3 10c-.1.2-.1.4-.1.6 0 1.7 2.2 3 5 3s5-1.3 5-3c0-.2 0-.4-.1-.5Z\" /> <path d=\"m7.5 12.2-4.7 2.7c-.5.3-.8.7-.8 1.1s.3.8.8 1.1l7.6 4.5c.9.5 2.1.5 3 0l7.6-4.5c.7-.3 1-.7 1-1.1s-.3-.8-.8-1.1l-4.7-2.8\" />", "🔁": "<path d=\"m17 2 4 4-4 4\" /> <path d=\"M3 11v-1a4 4 0 0 1 4-4h14\" /> <path d=\"m7 22-4-4 4-4\" /> <path d=\"M21 13v1a4 4 0 0 1-4 4H3\" />", "⚖": "<path d=\"m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z\" /> <path d=\"m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z\" /> <path d=\"M7 21h10\" /> <path d=\"M12 3v18\" /> <path d=\"M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2\" />", "📄": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" /> <path d=\"M10 9H8\" /> <path d=\"M16 13H8\" /> <path d=\"M16 17H8\" />", "👥": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /> <circle cx=\"9\" cy=\"7\" r=\"4\" /> <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /> <path d=\"M16 3.13a4 4 0 0 1 0 7.75\" />", "🗂": "<path d=\"M20 17a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3.9a2 2 0 0 1-1.69-.9l-.81-1.2a2 2 0 0 0-1.67-.9H8a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2Z\" /> <path d=\"M2 8v11a2 2 0 0 0 2 2h14\" />"};
+  function leer() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function guardar(v) { try { localStorage.setItem(KEY, v); } catch (e) { /* sin almacenamiento */ } }
+  function svg(inner) { return '<svg class="lu" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>'; }
+  function iconos(on) {
+    var m = document.getElementById('side-menu'); if (!m) return;
+    m.querySelectorAll('.ic, .sm-gt > span:first-child').forEach(function (s) {
+      if (s.classList.contains('car')) return;
+      if (!on) { if (s.hasAttribute('data-emo')) { s.textContent = s.getAttribute('data-emo'); s.removeAttribute('data-emo'); } return; }
+      if (s.querySelector('svg')) return;
+      var t = (s.textContent || '').replace(/\uFE0F/g, '').trim(), k = LU[t];
+      if (k) { s.setAttribute('data-emo', s.textContent); s.innerHTML = svg(k); }
+    });
+  }
+  var obs = null;
+  function observar(on) {
+    var m = document.getElementById('side-menu'); if (!m || typeof MutationObserver === 'undefined') return;
+    if (obs) { obs.disconnect(); obs = null; }
+    if (on) { obs = new MutationObserver(function () { iconos(true); }); obs.observe(m, { childList: true, subtree: true }); }
+  }
+  function aplicar(on) {
+    document.body.classList.toggle('cristal', !!on);
+    var b = document.getElementById('tema-sw'); if (b) b.textContent = on ? '🎨 Tema: Cristal' : '🎨 Tema: Clásico';
+    try { var mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.setAttribute('content', on ? '#1F4E66' : '#0f172a'); } catch (e) { /* sin meta */ }
+    iconos(!!on); observar(!!on);
+  }
+  window.temaToggle = function () { var on = !document.body.classList.contains('cristal'); guardar(on ? 'cristal' : 'clasico'); aplicar(on); };
+  window.temaAplicar = aplicar;
+  function init() { aplicar(leer() === 'cristal'); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
 <script>
 /* ---- Listado imprimible de Pedidos (v173) ----
    Toma lo que está en pantalla (ya filtrado) y arma una hoja A4: por cliente, con N° de pedido,
