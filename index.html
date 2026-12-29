@@ -695,7 +695,7 @@ body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-h
       <div class="value" id="kpi-total-items">0</div>
       <div class="sub" id="kpi-total-kg"></div>
     </div>
-    <div class="kpi-card moldeo" id="card-moldeo" onclick="setFilterFromCard('moldeo')" title="Click para filtrar En Moldeo / Fusión">
+    <div class="kpi-card moldeo" id="card-moldeo" onclick="setFilterFromCard('moldeo')" title="Click para filtrar lo pendiente de moldeo: ya en Moldeo / Fusión + aprobado por Ingeniería y sin planificar">
       <div class="label">🔥 En Moldeo / Fusión</div>
       <div class="value" id="kpi-moldeo" style="color: #38bdf8;">0</div>
       <div class="sub" id="kpi-moldeo-kg"></div>
@@ -721,7 +721,7 @@ body.cristal :is(.kpi-grid,.filters-section,.split-layout,.stock-section,#prep-h
       <div class="value" id="kpi-despachado" style="color: #c084fc;">0</div>
       <div class="sub" id="kpi-despachado-kg"></div>
     </div>
-    <div class="kpi-card process" id="card-proceso" onclick="setFilterFromCard('proceso')" title="Click para filtrar lo que está en Ingeniería de Producto (antes de moldeo)">
+    <div class="kpi-card process" id="card-proceso" onclick="setFilterFromCard('proceso')" title="Click para filtrar lo que todavía espera aprobación (Comercial, Administración o Ingeniería). Lo aprobado y sin planificar está en Moldeo / Fusión">
       <div class="label">⏳ En Ingeniería de Producto</div>
       <div class="value" id="kpi-in-progress" style="color: #fbbf24;">0</div>
       <div class="sub" id="kpi-progress-kg"></div>
@@ -2412,6 +2412,13 @@ const TODAY_ISO = todayIso();
 
 const STAGE_LABELS = ['Pendiente Comercial', 'Pendiente Adm/Finanzas', 'Pendiente Ingeniería', 'No Planificado (Moldeo)', 'Moldeo / Fusión', 'En Terminación'];
 let avanceManualMap = {};
+// v175: "No Planificado (Moldeo)" = Ingeniería ya aprobó, SGA todavía no lo planificó -> es pendiente de moldeo, no de Ingeniería.
+function esPendMoldeo(r) {
+  return r.area_actual === 'Moldeo / Fusión' || (r.estado_general === 'En Fabricación' && r.area_actual === 'No Planificado (Moldeo)');
+}
+function esAntesDeMoldeo(r) {
+  return r.estado_general === 'En Fabricación' && !esPendMoldeo(r);
+}
 
 let DATA_REAL = new Map();
 
@@ -4143,8 +4150,8 @@ function renderIndicadoresPanel() {
   // 6) Kg en cada etapa, hoy
   const vivos = DATA.filter(r => r.estado_general !== 'Cancelado');
   const etapas = [
-    ['Previo a Moldeo', vivos.filter(r => r.estado_general === 'En Fabricación' && r.area_actual !== 'Moldeo / Fusión').reduce((a, r) => a + r.kilos, 0), '#94a3b8'],
-    ['Moldeo / Fusión', vivos.filter(r => r.area_actual === 'Moldeo / Fusión').reduce((a, r) => a + r.kilos, 0), '#38bdf8'],
+    ['Previo a Moldeo', vivos.filter(esAntesDeMoldeo).reduce((a, r) => a + r.kilos, 0), '#94a3b8'],
+    ['Moldeo / Fusión', vivos.filter(esPendMoldeo).reduce((a, r) => a + r.kilos, 0), '#38bdf8'],
     ['Terminación', vivos.filter(r => r.estado_general === 'Fundido / En Terminación').reduce((a, r) => a + remainingKg(r), 0), '#34d399'],
     ['Preparado', vivos.reduce((a, r) => a + prepPendienteDespachoKg(r), 0), '#2dd4bf'],
   ];
@@ -4250,8 +4257,8 @@ function renderIndicadoresPanel() {
         rows: s.map(x => [E(x.r.cliente || ''), E(x.r.comprobante || ''), E(x.r.codigo || ''), E(x.r.descripcion || ''), fmtN(x.u), fmtN(x.kg, 1), E(x.r.fecha_entrega ? formatDate(x.r.fecha_entrega) : '—')]) };
     };
     const etDet = [
-      vivos.filter(r => r.estado_general === 'En Fabricación' && r.area_actual !== 'Moldeo / Fusión').map(r => ({ r, u: r.pend, kg: r.kilos })),
-      vivos.filter(r => r.area_actual === 'Moldeo / Fusión').map(r => ({ r, u: r.pend, kg: r.kilos })),
+      vivos.filter(esAntesDeMoldeo).map(r => ({ r, u: r.pend, kg: r.kilos })),
+      vivos.filter(esPendMoldeo).map(r => ({ r, u: r.pend, kg: r.kilos })),
       vivos.filter(r => r.estado_general === 'Fundido / En Terminación').map(r => ({ r, u: remainingPend(r), kg: remainingKg(r) })),
       vivos.map(r => ({ r, u: prepPendienteDespacho(r), kg: prepPendienteDespachoKg(r) })),
     ];
@@ -5925,11 +5932,11 @@ function applyFilters() {
     }
     if (currentFilter === 'listas' && (row.estado_general !== 'Fundido / En Terminación' || isPrepared(row))) return false;
     if (currentFilter === 'preparado' && !(prepPendienteDespacho(row) > 0)) return false;
-    if (currentFilter === 'moldeo' && row.area_actual !== 'Moldeo / Fusión') return false;
+    if (currentFilter === 'moldeo' && !esPendMoldeo(row)) return false;
     if (currentFilter === 'repuestos' && !row.es_repuesto) return false;
     if (currentFilter === 'vencidas' && !(row.alerta_entrega === 'VENCIDA (FÁBRICA)' || row.alerta_entrega === 'URGENTE (<=7d)')) return false;
     if (currentFilter === 'vencidas_term' && !isVencidaTerminacion(row)) return false;
-    if (currentFilter === 'proceso' && (row.estado_general !== 'En Fabricación' || row.area_actual === 'Moldeo / Fusión')) return false;
+    if (currentFilter === 'proceso' && !esAntesDeMoldeo(row)) return false;
     if (currentFilter === 'cancelados' && row.estado_general !== 'Cancelado') return false;
     if (currentFilter === 'prioridad_alta' && getPriorityRow(row) !== 'alta') return false;
     if (currentFilter === 'prioridad_media' && getPriorityRow(row) !== 'media') return false;
@@ -7524,10 +7531,13 @@ function showToast(message, kind) {
       document.getElementById('kpi-total-items').textContent = `${totalKg.toLocaleString(undefined,{maximumFractionDigits:0})} Kg`;
       document.getElementById('kpi-total-kg').textContent = `${totalItems} ítems · ${totalPedidos} pedidos`;
 
-      const moldeo = DATA.filter(r=>r.area_actual==='Moldeo / Fusión');
+      const moldeo = DATA.filter(esPendMoldeo);
       const kgMoldeo = kgSum(moldeo);
       document.getElementById('kpi-moldeo').textContent = `${kgMoldeo.toLocaleString(undefined,{maximumFractionDigits:0})} Kg`;
-      document.getElementById('kpi-moldeo-kg').textContent = `${moldeo.length} ítems`;
+      const moldSinPlan = moldeo.filter(r=>r.area_actual==='No Planificado (Moldeo)');
+      const moldYaEn = moldeo.filter(r=>r.area_actual==='Moldeo / Fusión');
+      document.getElementById('kpi-moldeo-kg').innerHTML = `${moldeo.length} ítems` + (moldSinPlan.length
+        ? `<div style="font-size:0.72rem;opacity:.85;margin-top:2px;">${moldYaEn.length} ya en moldeo · ${moldSinPlan.length} aprobadas sin planificar (${kgSum(moldSinPlan).toLocaleString(undefined,{maximumFractionDigits:0})} Kg)</div>` : '');
       renderLineasKpi('kpi-moldeo-lin', moldeo);
 
       const listas = DATA.filter(r=>r.estado_general==='Fundido / En Terminación');
@@ -7563,10 +7573,10 @@ function showToast(message, kind) {
           : 'hoy: nada todavía';
       }
 
-      const enfab = DATA.filter(r=>r.estado_general==='En Fabricación' && r.area_actual!=='Moldeo / Fusión');
+      const enfab = DATA.filter(esAntesDeMoldeo);
       const kgEnfab = kgSum(enfab);
       document.getElementById('kpi-in-progress').textContent = `${kgEnfab.toLocaleString(undefined,{maximumFractionDigits:0})} Kg`;
-      document.getElementById('kpi-progress-kg').textContent = `${enfab.length} ítems antes de moldeo`;
+      document.getElementById('kpi-progress-kg').textContent = `${enfab.length} ítems esperando aprobación`;
       renderLineasKpi('kpi-ing-lin', enfab);
 
       const rep = DATA.filter(r=>r.es_repuesto);
