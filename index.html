@@ -11460,7 +11460,22 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     const v = D.rem.cli.trim();
     if (!v) return '<span class="dim">Elegí el cliente de la lista. Si no está, escribí el nombre y creálo.</span>';
     const o = cliObj(v);
-    if (o) return '<span class="tag ok">✓ ' + E(o.codigo) + (o.origen === 'manual' ? ' · creado acá' : ' · cliente de SGA') + '</span>';
+    if (o) {
+      let h = '<span class="tag ok">✓ ' + E(o.codigo) + (o.origen === 'manual' ? ' · creado acá' : ' · cliente de SGA') + '</span>';
+      if (o.origen === 'manual' && edita()) {
+        const adm = !!(typeof CURRENT_PROFILE !== 'undefined' && CURRENT_PROFILE && CURRENT_PROFILE.es_admin);
+        if (D.cliEd && D.cliEd.cod === o.codigo) {
+          const un = D.cliEd.mode === 'unir';
+          h += '<div class="row2" style="margin-top:6px;align-items:end"><div class="fld" style="margin:0;min-width:260px"><label>' + (un ? 'Pasar todos sus modelos a este cliente de la lista' : 'Nuevo nombre del cliente') + '</label><input id="dm-cli-new" ' + (un ? 'list="dm-dl-cli" ' : '') + 'value="' + E(D.cliEd.val) + '" autocomplete="off" placeholder="' + (un ? 'Escribí y elegí de la lista' : '') + '"></div>' +
+            '<button class="btn pri sm" data-a="' + (un ? 'cliusave' : 'clirsave') + '">' + (un ? 'Pasar los modelos' : 'Guardar nombre') + '</button><button class="btn sm" data-a="clircancel">Cancelar</button></div>' +
+            '<div class="dim small" style="margin-top:4px">' + (un ? 'Los modelos y remitos pasan al otro cliente y este cliente se borra de la lista. No se puede deshacer.' : 'Cambia el nombre también en todos sus modelos. Se guarda en mayúsculas y sin acentos.') + '</div>';
+        } else {
+          h += ' <button class="btn sm" data-a="clired" title="Cambiar el nombre de este cliente">✏️ Editar cliente</button> <button class="btn sm" data-a="clidel" title="Borrar este cliente de la lista">🗑 Eliminar cliente</button>' +
+            (adm ? ' <button class="btn sm" data-a="cliunir" title="Si es el mismo que otro cliente de la lista, pasarle todos sus modelos">↪ Es el mismo que otro cliente…</button>' : '');
+        }
+      }
+      return h;
+    }
     const sim = cliSimilares(v, 4);
     return '<div class="warn" style="margin-top:4px">No está en la lista de clientes.</div>' +
       (sim.length ? '<div style="margin-top:4px" class="small">¿Es alguno de estos? ' + sim.map(c => '<button class="btn sm" style="margin:2px 4px 2px 0" data-a="clipick" data-v="' + E(c.nombre) + '">' + E(c.nombre) + '</button>').join('') + '</div>' : '') +
@@ -11605,6 +11620,10 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     out.forEach(r => { r.b = norm(r.remito + ' ' + r.cli + ' ' + r.movs.map(z => { const m = D.byId.get(z.modelo_id); return (m ? m.nombre : '') + ' ' + (z.nombre_remito || ''); }).join(' ')); r.ok = r.movs.every(puedeMov); });
     return out.sort((a, b) => a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (a.remito < b.remito ? 1 : a.remito > b.remito ? -1 : 0));
   }
+  async function rpc72(fn, args) {
+    try { return await rpc(fn, args); }
+    catch (e) { if (e.message === SIN_SQL) throw new Error('Falta correr el SQL 072 en Supabase (editar y borrar clientes).'); throw e; }
+  }
   async function rpc69(fn, args) {
     try { return await rpc(fn, args); }
     catch (e) { if (e.message === SIN_SQL) throw new Error('Falta correr el SQL 069 en Supabase (modificar y borrar remitos).'); throw e; }
@@ -11637,6 +11656,28 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       '<div class="dim small" style="margin-top:6px">' + (f.mode === 'hdr' ? 'Los cambios valen para todas las líneas de este remito. ' : '') + 'Si cambiás el tipo, la fecha o el Nº, el estado de los modelos (en planta / salió) se recalcula.</div>';
     return h;
   }
+  function raHint() {
+    const a = D.ra; if (!a) return '';
+    const g = grupos().find(r => r.k === a.k); if (!g) return '';
+    const el = String(a.el || '').trim(); if (!el) return '<span class="dim">Escribí el nombre del modelo o elegilo de la lista de este cliente.</span>';
+    const m = findModel(g.cli, el);
+    if (m) return pill(m.estado) + ' <span class="dim">modelo que ya existe: se le suma esta línea al remito</span>';
+    const sim = modSimilares(g.cli, el);
+    return '<span class="tag">Modelo nuevo</span> <span class="dim">se crea con este remito</span>' +
+      (sim.length ? '<div class="small" style="margin-top:3px">¿Es este modelo que ya está cargado? ' + sim.map(x => '<button class="btn sm" style="margin:2px 4px 2px 0" data-a="rapick" data-id="' + x.id + '">' + E(x.nombre) + '</button>').join('') + '</div>' : '');
+  }
+  function raForm(r) {
+    const a = D.ra, mats = (a.mat && MATERIALES.indexOf(a.mat) < 0) ? MATERIALES.concat([a.mat]) : MATERIALES;
+    return '<div class="rl" style="display:block;background:rgba(56,189,248,.07);border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0"><b>Agregar un elemento a este remito</b> <span class="dim small">(' + (r.tipo === 'E' ? 'entrada' : 'salida') + ' ' + E(r.remito) + ' · ' + E(r.cli) + ')</span>' +
+      '<div class="rf"><div class="fld" style="grid-column:1/-1"><label>Elemento / modelo</label><input id="dm-ra-el" list="dm-dl-ra" value="' + E(a.el) + '" placeholder="Nombre del modelo" autocomplete="off">' +
+      '<datalist id="dm-dl-ra">' + D.mods.filter(m => normN(m.cliente) === normN(r.cli)).map(m => '<option value="' + E(m.nombre) + '">').join('') + '</datalist><div id="dm-ra-hint" style="margin-top:4px">' + raHint() + '</div></div>' +
+      '<div class="fld"><label>Material</label><select id="dm-ra-mat"><option value="">—</option>' + mats.map(x => '<option' + (a.mat === x ? ' selected' : '') + '>' + E(x) + '</option>').join('') + '</select></div>' +
+      '<div class="fld"><label>Caja de noyo</label><select id="dm-ra-caja"><option' + (a.caja === 'No' ? ' selected' : '') + '>No</option><option' + (a.caja === 'Sí' ? ' selected' : '') + '>Sí</option></select></div>' +
+      '<div class="fld"><label>Cant. cajas</label><input id="dm-ra-cn" type="number" min="0" value="' + E(a.cn) + '"></div>' +
+      '<div class="fld"><label>Observaciones</label><input id="dm-ra-o" value="' + E(a.o) + '" placeholder="Opcional"></div></div>' +
+      '<div class="row2"><button class="btn pri sm" data-a="rasave">Agregar al remito</button><button class="btn sm" data-a="racancel">Cancelar</button></div>' +
+      '<div class="dim small" style="margin-top:6px">La línea queda en el mismo remito (mismo Nº, fecha y cliente) y el estado del modelo se recalcula.</div></div>';
+  }
   function rgHtml(r) {
     const open = D.rk === r.k, n = r.movs.length, ed = edita();
     let h = '<div class="rg"><div class="rh" data-a="rk" data-k="' + E(r.k) + '"><div><span class="dm-pill ' + (r.tipo === 'E' ? 'planta' : 'salio') + '">' + (r.tipo === 'E' ? 'Entrada' : 'Salida') + '</span> <span class="mono">' + E(r.remito || 's/n') + '</span> · ' + fd(r.fecha) + ' · ' + E(r.cli) + '</div><div class="dim small">' + n + (n === 1 ? ' línea ' : ' líneas ') + (open ? '▾' : '▸') + '</div></div>';
@@ -11647,6 +11688,10 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       if (r.ok && r.remito) h += '<div class="row2" style="margin:8px 0"><button class="btn sm" data-a="rhedit" data-k="' + E(r.k) + '">✏️ Modificar el remito (tipo, fecha, Nº)</button><button class="btn sm" data-a="rdel" data-k="' + E(r.k) + '">🗑 Borrar el remito</button></div>';
       else if (r.ok) h += '<div class="row2" style="margin:8px 0"><button class="btn sm" data-a="rdel" data-k="' + E(r.k) + '">🗑 Borrar estas líneas</button></div>';
       else h += '<div class="note warn">Este remito tiene líneas de la carga inicial de los Excel: solo un administrador puede modificarlo o borrarlo.</div>';
+    }
+    if (ed && r.remito) {
+      if (D.ra && D.ra.k === r.k) h += raForm(r);
+      else h += '<div class="row2" style="margin:8px 0"><button class="btn sm pri" data-a="raopen" data-k="' + E(r.k) + '">➕ Agregar un elemento a este remito</button></div>';
     }
     r.movs.forEach(z => {
       const m = D.byId.get(z.modelo_id);
@@ -11966,6 +12011,73 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
       catch (e) { toast(e.message, 'error'); }
       D.busy = false;
     },
+    clired: () => { const o = cliObj(D.rem.cli); if (!o) return; D.cliEd = { cod: o.codigo, mode: 'ren', val: o.nombre }; cliRefresh(); const i = document.getElementById('dm-cli-new'); if (i) i.focus(); },
+    cliunir: () => { const o = cliObj(D.rem.cli); if (!o) return; D.cliEd = { cod: o.codigo, mode: 'unir', val: '' }; cliRefresh(); const i = document.getElementById('dm-cli-new'); if (i) i.focus(); },
+    clircancel: () => { D.cliEd = null; cliRefresh(); },
+    clirsave: async () => {
+      const o = cliObj(D.rem.cli), e = D.cliEd; if (!o || !e || D.busy) return;
+      const nuevo = String(e.val || '').trim(); if (!nuevo) return toast('Escribí el nuevo nombre del cliente', 'error');
+      D.busy = true;
+      try {
+        const n = await rpc72('dm_renombrar_cliente', { p_actual: o.nombre, p_nuevo: nuevo });
+        await cargarClientes(); await cargar(true); D.rem.cli = n || nuevo; D.cliEd = null;
+        toast('Cliente renombrado: «' + D.rem.cli + '»', 'success'); pintar();
+      } catch (er) { toast(er.message, 'error'); }
+      D.busy = false;
+    },
+    cliusave: async () => {
+      const o = cliObj(D.rem.cli), e = D.cliEd; if (!o || !e || D.busy) return;
+      const hasta = cliCanon(e.val); if (!hasta) return toast('Elegí un cliente que esté en la lista', 'error');
+      if (cliN(hasta) === cliN(o.nombre)) return toast('Elegí otro cliente: ese es el mismo', 'error');
+      if (!window.confirm('¿Pasar todos los modelos de «' + o.nombre + '» a «' + hasta + '»?\nEl cliente «' + o.nombre + '» se borra de la lista. No se puede deshacer.')) return;
+      D.busy = true;
+      try {
+        const n = await rpc('dm_unificar_cliente', { p_desde: o.nombre, p_hasta: hasta });
+        await cargarClientes(); await cargar(true); D.rem.cli = hasta; D.cliEd = null;
+        toast((n ? n + (n === 1 ? ' modelo pasó' : ' modelos pasaron') + ' a «' : 'Cliente unificado con «') + hasta + '»', 'success'); pintar();
+      } catch (er) { toast(er.message, 'error'); }
+      D.busy = false;
+    },
+    clidel: async () => {
+      const o = cliObj(D.rem.cli); if (!o || D.busy) return;
+      if (!window.confirm('¿Eliminar el cliente «' + o.nombre + '» de la lista?\nSolo se puede si no tiene ningún modelo cargado. No se puede deshacer.')) return;
+      D.busy = true;
+      try {
+        await rpc72('dm_borrar_cliente', { p_nombre: o.nombre });
+        await cargarClientes(); D.rem.cli = ''; D.cliEd = null;
+        toast('Cliente «' + o.nombre + '» eliminado de la lista', 'success'); pintar();
+      } catch (er) { toast(er.message, 'error'); }
+      D.busy = false;
+    },
+    raopen: (_, t) => { D.ra = { k: t.getAttribute('data-k'), el: '', mat: '', caja: 'No', cn: '', o: '' }; D.rf = null; pintarRms(); const i = document.getElementById('dm-ra-el'); if (i) i.focus(); },
+    racancel: () => { D.ra = null; pintarRms(); },
+    rapick: (_, t) => {
+      const m = D.byId.get(Number(t.getAttribute('data-id'))); if (!m || !D.ra) return;
+      D.ra.el = m.nombre; if (!D.ra.mat && m.tipo_modelo) D.ra.mat = m.tipo_modelo; pintarRms();
+    },
+    rasave: async () => {
+      const a = D.ra; if (!a || D.busy) return;
+      const g = grupos().find(r => r.k === a.k); if (!g) return toast('No se encontró el remito (puede que ya lo hayan cambiado). Actualizá la pantalla.', 'error');
+      const el = String(a.el || '').trim(); if (!el) return toast('Escribí el elemento o modelo', 'error');
+      if (!g.remito) return toast('Este remito no tiene Nº: no se le pueden agregar elementos', 'error');
+      D.busy = true;
+      try {
+        const res = await rpc('dm_cargar_remito', {
+          p_tipo: g.tipo, p_remito: g.remito, p_fecha: g.fecha, p_cliente: g.cli,
+          p_lineas: [{ nombre: el, material: a.mat || '', cajas: a.caja === 'Sí' ? Math.max(1, parseInt(a.cn, 10) || 1) : 0, obs: String(a.o || '').trim() }],
+        });
+        const x = res && res.modelos && res.modelos[0];
+        D.ra = null; D.rk = g.k;
+        if (res && res.omitidos) { toast('Ese elemento ya estaba en el remito: no se repitió', 'info'); pintarRms(); }
+        else {
+          toast('Elemento agregado al remito ' + g.remito, 'success');
+          await cargar(true);
+          const m = x && D.byId.get(x.modelo_id);
+          if (x && x.nuevo && g.tipo === 'E' && m && !m._cods.length) { await cargarArts(); abrirVinculo('m', x.modelo_id); } else pintar();
+        }
+      } catch (er) { toast(er.message, 'error'); }
+      D.busy = false;
+    },
     modpick: (_, t) => {
       const i = Number(t.getAttribute('data-i')), m = D.byId.get(Number(t.getAttribute('data-id'))), l = D.rem.lines[i]; if (!m || !l) return;
       l.el = m.nombre; if (!l.mat && m.tipo_modelo) l.mat = m.tipo_modelo; renderLines();
@@ -12041,7 +12153,9 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     else if (id === 'dm-vq') { D.vq = t.value; pintarVinTabla(); }
     else if (id === 'dm-r-num') { D.rem.num = t.value; checkDup(); }
     else if (id === 'dm-r-fec') { D.rem.fec = t.value; }
-    else if (id === 'dm-r-cli') { D.rem.cli = t.value; cliRefresh(); }
+    else if (id === 'dm-r-cli') { D.rem.cli = t.value; D.cliEd = null; cliRefresh(); }
+    else if (id === 'dm-cli-new' && D.cliEd) { D.cliEd.val = t.value; }
+    else if (id.indexOf('dm-ra-') === 0 && D.ra) { D.ra[id.slice(6)] = t.value; if (id === 'dm-ra-el') { const h = document.getElementById('dm-ra-hint'); if (h) h.innerHTML = raHint(); } }
     else if (id === 'dm-lq') { D.lq = t.value; const r = document.getElementById('dm-lkres'); if (r) r.innerHTML = lkRes(); }
     else if (id === 'dm-uq') {
       D.uq = t.value; const m = D.byId.get(D.sel); if (!m) return;
@@ -12066,6 +12180,7 @@ const UBIC = { terminacion: 'Terminación', sector_z: 'Sector Z Terminación - e
     if (id === 'dm-cli') { D.cli = t.value; D.lim = 200; const l = document.getElementById('dm-lista'); if (l) l.innerHTML = listaHtml(); }
     else if (id === 'dm-vcli') { D.vcli = t.value; pintarVinTabla(); }
     else if (id.indexOf('dm-rf-') === 0 && D.rf) { D.rf[id.slice(6)] = t.value; }
+    else if (id.indexOf('dm-ra-') === 0 && D.ra) { D.ra[id.slice(6)] = t.value; }
     else if (id === 'dm-r-fec') { D.rem.fec = t.value; }
     else if (id === 'dm-r-cli') { const cn = cliCanon(t.value); if (cn && cn !== t.value) { t.value = cn; D.rem.cli = cn; cliRefresh(); } }
     else if (c.contains('l-mat')) { D.rem.lines[Number(t.getAttribute('data-i'))].mat = t.value; }
